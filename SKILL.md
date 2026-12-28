@@ -23,7 +23,7 @@ blood pkg add <git-url> --tag v0.1.0
 5. **Your own types:** put those in a struct with `@derive(std.Draw)`, then `t.draw<YourType>()`.
 6. **Your own values:** build them from `blood_faker.helpers`: `one_of`, `weighted`, `chance`, `shuffle`, `list`, `pattern`, `slugify`, `uuid`.
 
-```blood
+```rust
 let t = blood_faker.row(42, 0)
 let who = t.draw<blood_faker.person.Person>()
 let sku = blood_faker.helpers.pattern(mut t, "sku-??-####")

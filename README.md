@@ -25,7 +25,7 @@ blood pkg add file:///path/to/blood_faker --tag v0.1.0
 
 ## Use a seed
 
-```blood
+```rust
 namespace app
 
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -49,7 +49,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 
 A test that takes a `std.Tape` gets one from `blood test`. Pass it to any generator, or put its types in your own with `@derive(std.Draw)`:
 
-```blood
+```rust
 @derive(std.Draw)
 pub struct Signup { pub person: blood_faker.person.Person, pub newsletter: bool }
 

@@ -38,7 +38,7 @@ cd "$tmp"
 blood new app
 cd app
 blood pkg add "file://$tmp/blood_faker" --tag v0.1.0
-awk '/^```blood$/ { on = 1; next } /^```$/ { on = 0 } on' "$root/README.md" > main.blood
+awk '/^```rust$/ { on = 1; next } /^```$/ { on = 0 } on' "$root/README.md" > main.blood
 blood check
 blood test
 blood run | tee "$tmp/run1"
