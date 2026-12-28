@@ -1,0 +1,50 @@
+/// Seeding a fixture: the same seed always writes the same file.
+namespace examples
+
+/// A shop order that mixes blood_faker's generators with ones built from `blood_faker.helpers`.
+@derive(std.Json, Eq, Show)
+pub struct Order {
+    pub id: str,
+    pub sku: str,
+    pub status: str,
+    pub buyer: blood_faker.person.Person,
+    pub total: blood_faker.finance.Money,
+}
+
+/// Order `index` of the fixture for `seed`.
+pub fn order(seed: u64, index: u64) -> Order {
+    let t = blood_faker.row(seed, index)
+    let statuses: Vec<str> = ["paid", "shipped", "refunded"]
+    Order {
+        id: blood_faker.helpers.uuid(mut t),
+        sku: blood_faker.helpers.pattern(mut t, "sku-??-####"),
+        status: statuses[blood_faker.helpers.weighted(mut t, [6, 3, 1])].clone(),
+        buyer: t.draw<blood_faker.person.Person>(),
+        total: blood_faker.finance.money(mut t, 500, 25_000),
+    }
+}
+
+/// `count` orders, one JSON object per line.
+pub fn fixture(seed: u64, count: u64) -> str {
+    let out = ""
+    for i in 0..count {
+        out.push(std.json.encode(order(seed, i)))
+        out.push_byte('\n')
+    }
+    out
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(fixture(2024, 5))?
+}
+
+test "a fixture file reads back as the same orders" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("orders.jsonl", fixture(7, 20))?
+        let lines = std.sys.Fs.read_text("orders.jsonl")?.lines()
+        assert lines.len() == 20
+        for i in 0..20 {
+            assert std.json.decode<Order>(lines[i])? == order(7, i)
+        }
+    }
+}

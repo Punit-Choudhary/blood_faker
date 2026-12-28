@@ -1,0 +1,8 @@
+/// The `faker` command: synthetic records as JSON Lines.
+Package {
+    name: "blood_faker.cli"
+    version: "0.1.0"
+    entry: "blood_faker.cli.main"
+    caps: [.Env, .Stdio]
+    deps: [Dep { name: "blood_faker" }]
+}

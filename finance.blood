@@ -1,0 +1,79 @@
+/// Money and account data that passes format checks but belongs to nobody.
+namespace blood_faker.finance
+
+/// An ISO 4217 currency and how many decimal places it uses.
+@derive(std.Json, Eq, Show)
+pub struct Currency {
+    pub code: str,
+    pub decimals: u8,
+}
+
+/// An exact amount in the currency's smallest unit, such as cents.
+@derive(std.Json, Eq, Show)
+pub struct Money {
+    pub minor: u64,
+    pub currency: Currency,
+}
+
+priv const CURRENCIES: [(str, u8); 16] = [
+    ("USD", 2), ("EUR", 2), ("GBP", 2), ("JPY", 0), ("INR", 2), ("AUD", 2), ("BRL", 2), ("CAD", 2), ("CHF", 2), ("CNY", 2), ("KRW", 0), ("KWD", 3),
+    ("MXN", 2), ("NGN", 2), ("SEK", 2), ("ZAR", 2),
+]
+
+/// The most minor units a drawn [[Money]] holds: 10,000.00 in a two-decimal currency.
+pub const MAX_MINOR: u64 = 1_000_000
+
+/// A currency from a list of 16.
+pub fn currency(mut t: std.Tape) -> Currency {
+    let (code, decimals) = blood_faker.helpers.one_of(mut t, CURRENCIES)
+    Currency { code, decimals }
+}
+
+/// An amount in `lo..=hi` minor units of a random currency.
+pub fn money(mut t: std.Tape, lo: u64, hi: u64) -> Money requires lo <= hi {
+    Money { minor: t.uint_span(lo, hi), currency: currency(mut t) }
+}
+
+/// The amount with its decimal point and code, such as `12.05 USD` or `1205 JPY`.
+pub fn Money.text(m: Money) -> str {
+    let digits = "${m.minor}"
+    let places = m.currency.decimals.to_u64()
+    if places == 0 { return "$digits ${m.currency.code}" }
+    while digits.len() <= places { digits = "0$digits" }
+    let point = digits.len() - places
+    "${digits[0..point]}.${digits[point..]} ${m.currency.code}"
+}
+
+/// Ten digits.
+pub fn account_number(mut t: std.Tape) -> str { blood_faker.number.digits(mut t, 10) }
+
+/// A 16-digit number with a valid Luhn check digit. It starts with `9999`, which no card network
+/// uses, so it passes a checksum but a validator that knows card brands should refuse it.
+pub fn card_number(mut t: std.Tape) -> str {
+    let out = "9999${blood_faker.number.digits(mut t, 11)}"
+    let check: u64 = 0
+    while !luhn_valid("$out$check") { check += 1 }
+    "$out$check"
+}
+
+/// Whether `number` is at least two ASCII digits, and nothing else, with a valid Luhn checksum.
+pub fn luhn_valid(number: str) -> bool {
+    let n = number.len()
+    if n < 2 { return false }
+    let sum: u64 = 0
+    for i in 0..n {
+        let b = number.byte(n - 1 - i)
+        if !std.text.is_ascii_digit(b) { return false }
+        let d = (b - '0').to_u64() * (1 + i % 2)
+        sum += if d > 9 { d - 9 } else { d }
+    }
+    sum % 10 == 0
+}
+
+impl std.Draw for Currency {
+    fn draw(mut tape: std.Tape) -> Self { currency(mut tape) }
+}
+
+impl std.Draw for Money {
+    fn draw(mut tape: std.Tape) -> Self { money(mut tape, 0, MAX_MINOR) }
+}

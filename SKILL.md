@@ -1,0 +1,45 @@
+---
+name: blood_faker
+description: Generate deterministic fake test data (people, emails, addresses, companies, money, text) in Blood with the `blood_faker` package. Use when a Blood task needs seeded fixtures, sample records, or realistic input for a `std.Tape` property test.
+---
+
+# blood_faker
+
+Package `blood_faker` 0.1.0, tested with Blood 0.0.25. For exact signatures, run `blood map --sig 'blood_faker.*'`; don't guess names.
+
+Install from a Git URL that has a `v0.1.0` tag. Add `--name blood_faker` if the repository isn't called `blood_faker`:
+
+```sh
+blood pkg add <git-url> --tag v0.1.0
+```
+
+## Rules
+
+1. Every generator takes `mut t: std.Tape`. There is no `Faker` object and no global seed.
+2. **Fixtures:** `let t = blood_faker.row(seed, i)` for record `i`. Use `blood_faker.seeded(seed)` for a few loose values.
+3. **Property tests:** use the tape the test gets, never `blood_faker.seeded`, or failures can't shrink:
+   `test "name" (seed: u64, mut t: std.Tape) { ... }`
+4. **Whole records:** `t.draw<blood_faker.person.Person>()`. Also `address.Address`, `address.Country`, `company.Company`, `finance.Money` and `finance.Currency`.
+5. **Your own types:** put those in a struct with `@derive(std.Draw)`, then `t.draw<YourType>()`.
+6. **Your own values:** build them from `blood_faker.helpers`: `one_of`, `weighted`, `chance`, `shuffle`, `list`, `pattern`, `slugify`, `uuid`.
+
+```blood
+let t = blood_faker.row(42, 0)
+let who = t.draw<blood_faker.person.Person>()
+let sku = blood_faker.helpers.pattern(mut t, "sku-??-####")
+let tags = blood_faker.helpers.list(mut t, 1, 3) { mut t => blood_faker.lorem.word(mut t) }
+```
+
+## Watch for
+
+- Values aren't unique. Add the record index if a column must be.
+- Changing the order of draws changes every later value from that tape.
+- `money(lo, hi)` counts minor units (cents). Print with `m.text()`.
+- `lo > hi`, an empty `one_of` list and all-zero weights trap.
+- Tests that take a `std.Tape` run only in Blood's VM. `--engine native` refuses them.
+- `t.show(...)` notes aren't printed by `blood test` in 0.0.25. Use `assert got == want`.
+- Never use these values as secrets.
+
+## Working on this repository
+
+Run `scripts/verify.sh`. If a golden test in `blood_faker_tests.blood` fails, saved seeds have changed meaning: treat that as a breaking change. New word lists must be original or public domain, and contact details must stay in reserved ranges.

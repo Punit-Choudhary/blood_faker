@@ -1,0 +1,81 @@
+/// Internet names and addresses, all from ranges reserved for documentation and examples.
+namespace blood_faker.internet
+
+/// Reserved by RFC 2606: mail sent here reaches nobody.
+priv const MAIL_DOMAINS: [str; 3] = ["example.com", "example.org", "example.net"]
+
+priv const HOST_WORDS: [str; 24] = [
+    "acorn", "birch", "cobalt", "delta", "ember", "fjord", "garnet", "harbor", "indigo", "juniper",
+    "kelp", "lantern", "meadow", "nimbus", "orchid", "pebble", "quartz", "ripple", "saffron",
+    "timber", "umber", "velvet", "willow", "zephyr",
+]
+
+/// The first 24 ASCII letters and digits of `name` in lowercase, or `"user"` when it has none.
+priv fn handle(name: str) -> str {
+    let out = ""
+    for i in 0..name.len() {
+        let b = name.byte(i)
+        if std.text.is_ascii_alnum(b) && out.len() < 24 { out.push_byte(std.text.ascii_lower(b)) }
+    }
+    if out.is_empty() { "user" } else { out }
+}
+
+/// A username made from a name, such as `ana.silva` or `asilva42`. Only ASCII letters, digits,
+/// `.` and `_`, at most 51 bytes.
+pub fn username_for(mut t: std.Tape, first_name: str, last_name: str) -> str {
+    let first = handle(first_name)
+    let last = handle(last_name)
+    let out = match t.pick(3) {
+        0 => "$first.$last",
+        1 => "${first}_$last",
+        _ => "${first[0..1]}$last",
+    }
+    let n = t.pick(100)
+    if n > 0 { out.push_u64(n) }
+    out
+}
+
+/// A username made from a random name.
+pub fn username(mut t: std.Tape) -> str {
+    let first = blood_faker.person.first_name(mut t)
+    let last = blood_faker.person.last_name(mut t)
+    username_for(mut t, first, last)
+}
+
+/// An address for a name at `example.com`, `example.org` or `example.net`. Not unique: put a
+/// record number in it if your data needs that.
+pub fn email_for(mut t: std.Tape, first_name: str, last_name: str) -> str {
+    let user = username_for(mut t, first_name, last_name)
+    "$user@${blood_faker.helpers.one_of(mut t, MAIL_DOMAINS)}"
+}
+
+/// An address for a random name, at a reserved domain.
+pub fn email(mut t: std.Tape) -> str {
+    let user = username(mut t)
+    "$user@${blood_faker.helpers.one_of(mut t, MAIL_DOMAINS)}"
+}
+
+/// A domain under `.example`, a top-level name that RFC 2606 keeps out of DNS.
+pub fn domain(mut t: std.Tape) -> str {
+    let left = blood_faker.helpers.one_of(mut t, HOST_WORDS)
+    let right = blood_faker.helpers.one_of(mut t, HOST_WORDS)
+    "$left-$right.example"
+}
+
+/// An `https` URL on a reserved domain, with a two-part path.
+pub fn url(mut t: std.Tape) -> str {
+    let host = domain(mut t)
+    "https://$host/${blood_faker.lorem.word(mut t)}/${blood_faker.lorem.word(mut t)}"
+}
+
+/// An IPv4 host from the three documentation blocks of RFC 5737.
+pub fn ipv4(mut t: std.Tape) -> str {
+    let block = blood_faker.helpers.one_of(mut t, ["192.0.2", "198.51.100", "203.0.113"])
+    "$block.${t.uint_span(1, 254)}"
+}
+
+/// An IPv6 address from the documentation block `2001:db8::/32` (RFC 3849).
+pub fn ipv6(mut t: std.Tape) -> str {
+    let hi = 0x2001_0db8_0000_0000 | t.pick(0x1_0000_0000)
+    std.sys.Ipv6Addr { hi, lo: t.pick_any() }.text()
+}

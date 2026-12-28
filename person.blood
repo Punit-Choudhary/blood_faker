@@ -1,0 +1,55 @@
+/// People: names, a phone number that can't ring anyone, and a matching reserved email address.
+namespace blood_faker.person
+
+/// A made-up person. The email is built from the name.
+@derive(std.Json, Eq, Show)
+pub struct Person {
+    pub first_name: str,
+    pub last_name: str,
+    pub email: str,
+    pub phone: str,
+}
+
+priv const FIRST: [str; 50] = [
+    "Ana", "Ben", "Chidi", "Dana", "Emeka", "Farah", "Goran", "Hana", "Ines", "Jonas", "Kavya",
+    "Leo", "Mei", "Nadia", "Omar", "Priya", "Quinn", "Rosa", "Sami", "Tara", "Uma", "Viktor",
+    "Wanda", "Ximena", "Yusuf", "Zoe", "Aiko", "Bruno", "Carmen", "Diego", "Elif", "Femi", "Greta",
+    "Hugo", "Isla", "Jamal", "Kofi", "Lina", "Marco", "Noor", "Olga", "Pavel", "Rania", "Stefan",
+    "Thandi", "Ulla", "Vera", "Wei", "Yara", "Zane",
+]
+
+priv const LAST: [str; 50] = [
+    "Abara", "Bauer", "Castillo", "Dimitrov", "Eriksen", "Fofana", "Garcia", "Haddad", "Ivanova",
+    "Jensen", "Kim", "Lindgren", "Mehta", "Nakamura", "Okafor", "Petrov", "Qureshi", "Rossi",
+    "Silva", "Tanaka", "Umar", "Vargas", "Walker", "Xu", "Yilmaz", "Zhang", "Achterberg", "Banerjee",
+    "Costa", "Dlamini", "Edwards", "Fischer", "Gupta", "Hughes", "Ito", "Johansson", "Kowalski",
+    "Lopez", "Mbeki", "Novak", "Osei", "Popescu", "Reyes", "Santos", "Tran", "Usman", "Virtanen",
+    "Weber", "Yamada", "Ziegler",
+]
+
+/// Real area codes. Every one of them keeps 555-0100 to 555-0199 for fiction.
+priv const AREA: [str; 6] = ["202", "212", "303", "415", "617", "808"]
+
+/// A given name in ASCII letters.
+pub fn first_name(mut t: std.Tape) -> str { blood_faker.helpers.one_of(mut t, FIRST) }
+
+/// A family name in ASCII letters.
+pub fn last_name(mut t: std.Tape) -> str { blood_faker.helpers.one_of(mut t, LAST) }
+
+/// A given name and a family name.
+pub fn full_name(mut t: std.Tape) -> str { "${first_name(mut t)} ${last_name(mut t)}" }
+
+/// A North American number in the 555-0100 to 555-0199 range, which is reserved for fiction.
+pub fn phone(mut t: std.Tape) -> str {
+    let area = blood_faker.helpers.one_of(mut t, AREA)
+    "+1-$area-555-01${blood_faker.number.digits(mut t, 2)}"
+}
+
+impl std.Draw for Person {
+    fn draw(mut tape: std.Tape) -> Self {
+        let first_name = first_name(mut tape)
+        let last_name = last_name(mut tape)
+        let email = blood_faker.internet.email_for(mut tape, first_name, last_name)
+        Person { first_name, last_name, email, phone: phone(mut tape) }
+    }
+}

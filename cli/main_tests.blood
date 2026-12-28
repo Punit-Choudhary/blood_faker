@@ -1,0 +1,35 @@
+namespace blood_faker.cli
+
+test "options have defaults and reject unknown kinds" {
+    let o = cli.parse<Options>(["person"])?
+    assert o.seed == 0 && o.count == 1 && o.start == 0
+    let bad = try cli.parse<Options>(["dragon"])
+    assert bad.is_err()
+}
+
+test "--start continues the same dataset" {
+    provide { std.sys.Stdio.Capture } {
+        run(cli.parse<Options>(["-s", "5", "-n", "3", "company"])?)?
+        let all = std.sys.Stdio.Capture.stdout_text()?
+        std.sys.Stdio.Capture.clear_stdout()
+        run(cli.parse<Options>(["-s", "5", "-n", "1", "company"])?)?
+        run(cli.parse<Options>(["-s", "5", "-n", "2", "--start", "1", "company"])?)?
+        assert std.sys.Stdio.Capture.stdout_text()? == all
+        assert all.lines().len() == 3
+    }
+}
+
+test "every kind prints one line of JSON" {
+    for kind in ["person", "address", "company", "money", "lorem"] {
+        let text = line(cli.parse<Options>([kind.clone()])?, 0)
+        assert !text.contains("\n")
+        assert std.json.format_pretty(text)?.len() > 0
+    }
+}
+
+test "a full disk is an error, not silence" {
+    provide { std.sys.Stdio.Full } {
+        let r = try run(cli.parse<Options>(["person"])?)
+        assert r.is_err()
+    }
+}

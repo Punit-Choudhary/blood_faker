@@ -1,0 +1,91 @@
+/// Building blocks for custom generators.
+namespace blood_faker.helpers
+
+/// A copy of one element of `xs`, each equally likely. Shrinks toward `xs[0]`. Traps when `xs`
+/// is empty.
+pub fn one_of<T: std.Clone>(mut t: std.Tape, xs: [T]) -> T requires xs.len() > 0 {
+    xs[t.pick(xs.len())].clone()
+}
+
+/// `true` about `percent` times in 100. Shrinks toward `false`.
+pub fn chance(mut t: std.Tape, percent: u64) -> bool requires percent <= 100 {
+    t.pick(100) >= 100 - percent
+}
+
+/// An index into `weights`, chosen in proportion to its weight. A zero weight is never chosen.
+/// Traps when the weights are empty, all zero, or overflow `u64` when added.
+pub fn weighted(mut t: std.Tape, weights: [u64]) -> u64 {
+    let total: u64 = 0
+    for w in weights { total += w }
+    let left = t.pick(total)
+    for i in 0..weights.len() {
+        if left < weights[i] { return i }
+        left -= weights[i]
+    }
+    0
+}
+
+/// Shuffles `xs` in place, each order equally likely. Shrinks toward the original order.
+pub fn shuffle<T: ?Discard>(mut t: std.Tape, mut xs: [T]) {
+    let i = xs.len()
+    while i > 1 {
+        let j = i - 1 - t.pick(i)
+        i -= 1
+        if j != i { xs.swap(i, j) }
+    }
+}
+
+/// Between `lo` and `hi` values from `elem`, both included. Each is marked on the tape, so
+/// shrinking can remove one whole element at a time.
+pub fn list<T>(mut t: std.Tape, lo: u64, hi: u64, elem: (mut std.Tape) -> T from {}) -> Vec<T> requires lo <= hi {
+    let len_slot = t.at
+    let n = t.uint_span(lo, hi)
+    let out: Vec<T> = []
+    for _ in 0..n {
+        let start = t.at
+        out.push(elem(mut t))
+        t.mark(len_slot, start)
+    }
+    out
+}
+
+/// Fills in a template: `#` becomes a digit and `?` a lowercase letter. The rest is kept.
+pub fn pattern(mut t: std.Tape, template: str) -> str {
+    let out = ""
+    for c in template.chars() {
+        if c == '#' {
+            out.push_u64(t.pick(10))
+        } else if c == '?' {
+            let at = t.pick(26)
+            out.push("abcdefghijklmnopqrstuvwxyz"[at..at + 1])
+        } else {
+            out.push_char(c)
+        }
+    }
+    out
+}
+
+/// Lowercase ASCII letters and digits from `text`, with one `-` for each run of anything else
+/// between them. Non-ASCII letters are dropped, so the result can be empty.
+pub fn slugify(text: str) -> str {
+    let out = ""
+    let gap = false
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if std.text.is_ascii_alnum(b) {
+            if gap && !out.is_empty() { out.push_byte('-') }
+            gap = false
+            out.push_byte(std.text.ascii_lower(b))
+        } else {
+            gap = true
+        }
+    }
+    out
+}
+
+/// A version 4 UUID in its usual lowercase text form. For test data only: it is predictable.
+pub fn uuid(mut t: std.Tape) -> str {
+    let hi = (t.pick_any() & 0xffffffffffff0fff) | 0x4000
+    let lo = (t.pick_any() & std.uuid.LOW_BITS) | std.uuid.VARIANT
+    std.Uuid { hi, lo }.text()
+}

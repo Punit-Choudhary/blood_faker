@@ -1,0 +1,35 @@
+/// Placeholder text from the traditional Lorem ipsum passage (Cicero, 45 BC; public domain).
+namespace blood_faker.lorem
+
+priv const WORDS: [str; 63] = [
+    "lorem", "ipsum", "dolor", "sit", "amet", "consectetur", "adipiscing", "elit", "sed", "do",
+    "eiusmod", "tempor", "incididunt", "ut", "labore", "et", "dolore", "magna", "aliqua", "enim",
+    "ad", "minim", "veniam", "quis", "nostrud", "exercitation", "ullamco", "laboris", "nisi",
+    "aliquip", "ex", "ea", "commodo", "consequat", "duis", "aute", "irure", "in", "reprehenderit",
+    "voluptate", "velit", "esse", "cillum", "eu", "fugiat", "nulla", "pariatur", "excepteur",
+    "sint", "occaecat", "cupidatat", "non", "proident", "sunt", "culpa", "qui", "officia",
+    "deserunt", "mollit", "anim", "id", "est", "laborum",
+]
+
+/// One lowercase word.
+pub fn word(mut t: std.Tape) -> str { blood_faker.helpers.one_of(mut t, WORDS) }
+
+/// `n` words separated by spaces; `""` when `n` is 0.
+pub fn words(mut t: std.Tape, n: u64) -> str {
+    std.text.join(blood_faker.helpers.list(mut t, n, n) { mut t => word(mut t) }, " ")
+}
+
+/// A sentence of 4 to 12 words, with a capital first letter and a full stop.
+pub fn sentence(mut t: std.Tape) -> str {
+    let text = std.text.join(blood_faker.helpers.list(mut t, 4, 12) { mut t => word(mut t) }, " ")
+    let out = ""
+    out.push_byte(std.text.ascii_upper(text.byte(0)) & 127)
+    out.push(text[1..])
+    out.push_byte('.')
+    out
+}
+
+/// `n` sentences separated by spaces; `""` when `n` is 0.
+pub fn paragraph(mut t: std.Tape, n: u64) -> str {
+    std.text.join(blood_faker.helpers.list(mut t, n, n) { mut t => sentence(mut t) }, " ")
+}

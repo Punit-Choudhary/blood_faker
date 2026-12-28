@@ -1,0 +1,53 @@
+/// The `faker` command: synthetic records as JSON Lines.
+namespace blood_faker.cli
+
+/// What each line holds.
+@derive(cli.Value, Copy)
+pub enum Kind { Person, Address, Company, Money, Lorem }
+
+/// Print synthetic records as JSON Lines. The same options always print the same lines.
+@derive(cli.Command, Copy)
+@cli.Command(name: "faker", version: "0.1.0")
+pub struct Options {
+    @cli.Command(short: "s", help: "Dataset seed", default: "0")
+    seed: u64,
+    @cli.Command(short: "n", help: "How many records to print", default: "1")
+    count: u64,
+    @cli.Command(help: "Record number to start from", default: "0")
+    start: u64,
+    @cli.Command(positional: true, help: "person, address, company, money or lorem")
+    kind: Kind,
+}
+
+/// Record `index` of the dataset, as one line of JSON.
+pub fn line(o: Options, index: u64) -> str {
+    let t = blood_faker.row(o.seed, index)
+    match o.kind {
+        .Person => std.json.encode(t.draw<blood_faker.person.Person>()),
+        .Address => std.json.encode(t.draw<blood_faker.address.Address>()),
+        .Company => std.json.encode(t.draw<blood_faker.company.Company>()),
+        .Money => std.json.encode(t.draw<blood_faker.finance.Money>()),
+        .Lorem => std.json.encode(blood_faker.lorem.sentence(mut t)),
+    }
+}
+
+/// Writes `o.count` lines to standard output. Record numbers wrap after the largest `u64`.
+pub fn run(o: Options) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let out = std.io.StdoutWriter.new()
+    for i in 0..o.count {
+        out.write_str(line(o, o.start.wrapping_add(i)))?
+        out.write_byte('\n')?
+    }
+    out.finish()?
+}
+
+/// Exit status: 0 on success, 1 when output fails, 2 for a usage error.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        run(cli.parse<Options>(std.os.args())?)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        u => cli.report(u),
+    }
+}

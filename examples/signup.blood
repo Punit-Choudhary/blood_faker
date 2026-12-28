@@ -1,0 +1,26 @@
+/// Property-testing your own code with realistic input. `@derive(std.Draw)` accepts blood_faker's
+/// types as fields, so a failing case shrinks and replays like any other.
+namespace examples
+
+/// A sign-up form, as an app might receive it.
+@derive(std.Draw)
+pub struct Signup {
+    pub person: blood_faker.person.Person,
+    pub address: blood_faker.address.Address,
+    pub newsletter: bool,
+}
+
+/// The line an app might store for a sign-up. Tabs separate the fields.
+priv fn to_line(s: Signup) -> str {
+    "${s.person.email}\t${s.person.first_name} ${s.person.last_name}\t${s.address.country.code}\t${s.newsletter}"
+}
+
+/// The email address in a stored line.
+priv fn email_of(line: str) -> str { line.split("\t")[0].clone() }
+
+test "a stored sign-up keeps its email" (seed: u64, mut t: std.Tape) {
+    let s = t.draw<Signup>()
+    let line = to_line(s)
+    assert line.split("\t").len() == 4
+    assert email_of(line) == s.person.email
+}

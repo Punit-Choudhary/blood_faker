@@ -1,0 +1,70 @@
+/// Companies and jobs.
+namespace blood_faker.company
+
+/// A made-up company. The domain is built from the name.
+@derive(std.Json, Eq, Show)
+pub struct Company {
+    pub name: str,
+    pub industry: str,
+    pub domain: str,
+    pub tagline: str,
+}
+
+priv const NAME_START: [str; 20] = [
+    "Amberline", "Bluefinch", "Copperleaf", "Driftwood", "Eastlight", "Foxglove", "Greyharbor",
+    "Hollowoak", "Inkwell", "Junebug", "Kitehill", "Longmeadow", "Mossgate", "Ninepin", "Oldmill",
+    "Papercrane", "Quillstone", "Riverbend", "Saltmarsh", "Tidewater",
+]
+priv const NAME_END: [str; 15] = [
+    "Analytics", "Bakery", "Collective", "Foods", "Instruments", "Labs", "Logistics", "Media",
+    "Outfitters", "Partners", "Robotics", "Studio", "Supply", "Systems", "Works",
+]
+priv const SUFFIX: [str; 5] = ["Ltd", "LLC", "Inc", "Group", "Co"]
+priv const INDUSTRY: [str; 15] = [
+    "Agriculture", "Construction", "Education", "Energy", "Finance", "Healthcare", "Hospitality",
+    "Insurance", "Manufacturing", "Media", "Real estate", "Retail", "Software",
+    "Telecommunications", "Transport",
+]
+priv const JOB_LEVEL: [str; 5] = ["Junior", "Senior", "Lead", "Principal", "Assistant"]
+priv const JOB_FIELD: [str; 12] = [
+    "Accounts", "Data", "Design", "Facilities", "Marketing", "Operations", "Product", "Quality",
+    "Research", "Sales", "Security", "Support",
+]
+priv const JOB_ROLE: [str; 5] = ["Analyst", "Coordinator", "Engineer", "Manager", "Specialist"]
+priv const TAG_VERB: [str; 8] = ["Build", "Find", "Grow", "Plan", "Share", "Ship", "Sort", "Track"]
+priv const TAG_ADJ: [str; 7] = ["better", "brighter", "calmer", "cleaner", "faster", "simpler", "smarter"]
+priv const TAG_NOUN: [str; 8] = [
+    "deliveries", "gardens", "kitchens", "meetings", "mornings", "projects", "reports", "teams",
+]
+
+/// A company name, such as `Amberline Analytics Ltd`. It can match a real company by chance.
+pub fn name(mut t: std.Tape) -> str {
+    let start = blood_faker.helpers.one_of(mut t, NAME_START)
+    let end = blood_faker.helpers.one_of(mut t, NAME_END)
+    "$start $end ${blood_faker.helpers.one_of(mut t, SUFFIX)}"
+}
+
+/// A line of business.
+pub fn industry(mut t: std.Tape) -> str { blood_faker.helpers.one_of(mut t, INDUSTRY) }
+
+/// A job title, such as `Junior Data Analyst`.
+pub fn job_title(mut t: std.Tape) -> str {
+    let level = blood_faker.helpers.one_of(mut t, JOB_LEVEL)
+    let field = blood_faker.helpers.one_of(mut t, JOB_FIELD)
+    "$level $field ${blood_faker.helpers.one_of(mut t, JOB_ROLE)}"
+}
+
+/// A three-word slogan, such as `Build better reports`.
+pub fn tagline(mut t: std.Tape) -> str {
+    let verb = blood_faker.helpers.one_of(mut t, TAG_VERB)
+    let adj = blood_faker.helpers.one_of(mut t, TAG_ADJ)
+    "$verb $adj ${blood_faker.helpers.one_of(mut t, TAG_NOUN)}"
+}
+
+impl std.Draw for Company {
+    fn draw(mut tape: std.Tape) -> Self {
+        let name = name(mut tape)
+        let domain = "${blood_faker.helpers.slugify(name)}.example"
+        Company { name, domain, industry: industry(mut tape), tagline: tagline(mut tape) }
+    }
+}

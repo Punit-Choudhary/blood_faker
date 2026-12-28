@@ -1,0 +1,111 @@
+/// Fixed examples. The golden values catch any change to what a seed produces, which would break
+/// saved fixtures: change them only with a new minor version.
+namespace blood_faker.tests
+
+test "golden: seed 42 always makes these values" {
+    let t = blood_faker.seeded(42)
+    assert blood_faker.person.full_name(mut t) == "Nadia Popescu"
+    assert blood_faker.internet.email(mut t) == "ines_okafor62@example.org"
+    assert blood_faker.internet.url(mut t) == "https://umber-nimbus.example/excepteur/ullamco"
+    assert blood_faker.internet.ipv4(mut t) == "198.51.100.103"
+    assert blood_faker.internet.ipv6(mut t) == "2001:db8:47ed:6db7:aa47:e31c:2e7:8edc"
+    assert blood_faker.address.street(mut t) == "354 Foundry Way"
+    assert blood_faker.address.city(mut t) == "Hazelhaven"
+    assert blood_faker.address.country(mut t).name == "Chile"
+    assert blood_faker.company.name(mut t) == "Bluefinch Analytics Co"
+    assert blood_faker.company.job_title(mut t) == "Lead Sales Engineer"
+    assert blood_faker.lorem.sentence(mut t) == "Eu deserunt elit velit cupidatat."
+    assert blood_faker.number.uint(mut t, 1, 1000) == 159
+    assert blood_faker.number.int(mut t, -1000, 1000) == 406
+    assert blood_faker.number.float(mut t, 0.0, 1.0) == 0.2868348563819797
+    assert blood_faker.finance.money(mut t, 1, 100000).text() == "815.54 EUR"
+    assert blood_faker.finance.card_number(mut t) == "9999446749306584"
+    assert blood_faker.helpers.uuid(mut t) == "f828b6a4-c0f0-4cef-9e40-2c0a9dd5bb41"
+}
+
+test "golden: row 7 of dataset 42" {
+    let t = blood_faker.row(42, 7)
+    let who = t.draw<blood_faker.person.Person>()
+    assert std.json.encode(who) == r#"{"first_name":"Kavya","last_name":"Qureshi","email":"kqureshi55@example.com","phone":"+1-415-555-0118"}"#
+}
+
+test "different seeds and rows make different people" {
+    let seen: Set<str> = []
+    for i in 0..50 {
+        let a = blood_faker.row(1, i)
+        let b = blood_faker.row(2, i)
+        seen.insert(blood_faker.helpers.uuid(mut a))
+        seen.insert(blood_faker.helpers.uuid(mut b))
+    }
+    assert seen.len() == 100
+}
+
+test "the all-zero tape draws the first and simplest values" {
+    let t = std.tape.zeros()
+    let who = t.draw<blood_faker.person.Person>()
+    assert who.first_name == "Ana" && who.last_name == "Abara"
+    assert who.email == "ana.abara@example.com" && who.phone == "+1-202-555-0100"
+    assert blood_faker.number.uint(mut t, 5, 9) == 5
+    assert blood_faker.number.int(mut t, -5, 9) == 0
+    assert !blood_faker.helpers.chance(mut t, 99)
+    let xs: Vec<u64> = [3, 1, 2]
+    blood_faker.helpers.shuffle(mut t, mut xs)
+    assert xs == [3, 1, 2]
+}
+
+test "one_of reaches every element" {
+    let t = blood_faker.seeded(3)
+    let seen: Set<u64> = []
+    for _ in 0..500 { seen.insert(blood_faker.helpers.one_of(mut t, [1u64, 2, 3, 4, 5, 6, 7, 8])) }
+    assert seen.len() == 8
+}
+
+test "chance is exact at its ends and close in between" {
+    let t = blood_faker.seeded(3)
+    let hits: u64 = 0
+    for _ in 0..1000 {
+        assert !blood_faker.helpers.chance(mut t, 0)
+        assert blood_faker.helpers.chance(mut t, 100)
+        if blood_faker.helpers.chance(mut t, 25) { hits += 1 }
+    }
+    assert hits > 200 && hits < 300
+}
+
+test "weighted follows its weights" {
+    let t = blood_faker.seeded(3)
+    let first: u64 = 0
+    for _ in 0..1000 {
+        if blood_faker.helpers.weighted(mut t, [9, 1]) == 0 { first += 1 }
+    }
+    assert first > 860 && first < 940
+}
+
+test "money shows the right number of decimals" {
+    let cases: Vec<(u64, u8, str)> = [
+        (1205, 2, "12.05 XTS"), (5, 2, "0.05 XTS"), (0, 2, "0.00 XTS"), (1205, 0, "1205 XTS"),
+        (7, 3, "0.007 XTS"), (12345, 3, "12.345 XTS"),
+    ]
+    for (minor, decimals, want) in cases {
+        let m = blood_faker.finance.Money { minor, currency: blood_faker.finance.Currency { code: "XTS", decimals } }
+        assert m.text() == want
+    }
+}
+
+test "luhn_valid knows good and bad numbers" {
+    assert blood_faker.finance.luhn_valid("79927398713")
+    assert !blood_faker.finance.luhn_valid("79927398710")
+    assert !blood_faker.finance.luhn_valid("")
+    assert !blood_faker.finance.luhn_valid("0")
+    assert !blood_faker.finance.luhn_valid("7992 7398713")
+}
+
+test "names without ASCII letters still make a username" {
+    let t = std.tape.zeros()
+    assert blood_faker.internet.username_for(mut t, "李", "") == "user.user"
+    assert blood_faker.internet.username_for(mut t, "Zoë", "O'Neil") == "zo.oneil"
+}
+
+test "slugify joins runs of other characters" {
+    assert blood_faker.helpers.slugify("  Hello,  World! 42 ") == "hello-world-42"
+    assert blood_faker.helpers.slugify("¡!") == ""
+}

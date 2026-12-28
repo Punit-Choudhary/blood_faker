@@ -1,0 +1,22 @@
+/// Numbers in a range, both ends included unless noted.
+namespace blood_faker.number
+
+/// An integer in `lo..=hi`. Shrinks toward `lo`.
+pub fn uint(mut t: std.Tape, lo: u64, hi: u64) -> u64 requires lo <= hi { t.uint_span(lo, hi) }
+
+/// A signed integer in `lo..=hi`. Shrinks toward the value closest to 0.
+pub fn int(mut t: std.Tape, lo: i64, hi: i64) -> i64 requires lo <= hi { t.int_span(lo, hi) }
+
+/// A float from `lo` to `hi`, on an even grid of 2^53 steps. Shrinks toward `lo`. Traps unless
+/// `lo <= hi` and `hi - lo` is finite.
+pub fn float(mut t: std.Tape, lo: f64, hi: f64) -> f64 requires lo <= hi && hi - lo <= std.f64.MAX {
+    let unit = t.pick(9_007_199_254_740_992).to_f64() / 9_007_199_254_740_992.0
+    std.f64.clamp(lo + (hi - lo) * unit, lo, hi)
+}
+
+/// `n` decimal digits as text. The first can be 0.
+pub fn digits(mut t: std.Tape, n: u64) -> str {
+    let out = ""
+    for _ in 0..n { out.push_u64(t.pick(10)) }
+    out
+}

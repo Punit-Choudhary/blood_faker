@@ -1,0 +1,9 @@
+/// Using `blood_faker` in property tests and to seed fixtures.
+Package {
+    name: "examples"
+    version: "0.1.0"
+    entry: "examples.main"
+    caps: [.Stdio]
+    test_caps: [.Fs, .Stdio]
+    deps: [Dep { name: "blood_faker" }]
+}

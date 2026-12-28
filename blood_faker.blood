@@ -1,0 +1,12 @@
+/// Deterministic synthetic test data. Every generator takes `mut t: std.Tape`, the choice stream
+/// behind Blood's property tests, so one call works both with a seed and in a shrinking test.
+namespace blood_faker
+
+/// A stream that makes the same choices for the same `seed`. It records every draw (8 bytes
+/// each), so for many records take a new stream per record with [[blood_faker.row]].
+pub fn seeded(seed: u64) -> std.Tape { std.tape.fresh(seed) }
+
+/// The stream for record `index` of dataset `seed`. Record 1000 needs none of the records before it.
+pub fn row(seed: u64, index: u64) -> std.Tape {
+    std.tape.fresh(std.rand.splitmix_word(seed, index))
+}

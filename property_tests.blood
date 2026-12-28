@@ -1,0 +1,147 @@
+/// Properties that must hold for every choice stream. `blood test` runs each on seeds 0 to 7 and
+/// shrinks a failure; `blood test --fuzz N` tries more.
+namespace blood_faker.tests
+
+/// Whether `s` is not empty and every byte is a lowercase letter, a digit, or in `extra`.
+priv fn only(s: str, extra: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let plain = std.text.is_ascii_digit(b) || (b >= 'a' && b <= 'z')
+        if !plain && !extra.contains(s[i..i + 1]) { return false }
+    }
+    !s.is_empty()
+}
+
+priv fn reserved_mail(email: str) -> bool {
+    email.ends_with("@example.com") || email.ends_with("@example.org") || email.ends_with("@example.net")
+}
+
+test "a draw replays from its recorded choices" (seed: u64, mut t: std.Tape) {
+    let who = t.draw<blood_faker.person.Person>()
+    let place = t.draw<blood_faker.address.Address>()
+    let replay = std.Tape.replaying(t.used_draws())
+    assert replay.draw<blood_faker.person.Person>() == who
+    assert replay.draw<blood_faker.address.Address>() == place
+}
+
+// Not on the test's own tape: `--fuzz` puts out-of-range choices there, which a strict replay refuses.
+test "a seeded draw replays strictly" (seed: u64) {
+    let t = blood_faker.seeded(seed)
+    let who = t.draw<blood_faker.person.Person>()
+    let replay = std.Tape.replaying_strict(t.used_draws())
+    assert replay.draw<blood_faker.person.Person>() == who
+    assert std.tape.check_exact(replay) is .None
+}
+
+test "every record round-trips through JSON" (seed: u64, mut t: std.Tape) {
+    let who = t.draw<blood_faker.person.Person>()
+    assert std.json.decode<blood_faker.person.Person>(std.json.encode(who))? == who
+    let place = t.draw<blood_faker.address.Address>()
+    assert std.json.decode<blood_faker.address.Address>(std.json.encode(place))? == place
+    let firm = t.draw<blood_faker.company.Company>()
+    assert std.json.decode<blood_faker.company.Company>(std.json.encode(firm))? == firm
+    let cash = t.draw<blood_faker.finance.Money>()
+    assert std.json.decode<blood_faker.finance.Money>(std.json.encode(cash))? == cash
+}
+
+test "people have a reserved address and a fictional number" (seed: u64, mut t: std.Tape) {
+    let who = t.draw<blood_faker.person.Person>()
+    assert reserved_mail(who.email)
+    assert only(who.email, "._@")
+    assert who.phone.len() == 15
+    assert who.phone[6..13] == "-555-01"
+}
+
+test "usernames stay plain and short for any name" (seed: u64, mut t: std.Tape) {
+    let first = t.utf8(40)
+    let last = t.ascii(40)
+    let user = blood_faker.internet.username_for(mut t, first, last)
+    assert only(user, "._")
+    assert user.len() <= 51
+}
+
+test "slugs never start, end or double up on a dash" (seed: u64, mut t: std.Tape) {
+    let slug = blood_faker.helpers.slugify(t.utf8(40))
+    assert slug.is_empty() || only(slug, "-")
+    assert !slug.starts_with("-") && !slug.ends_with("-") && !slug.contains("--")
+    assert blood_faker.helpers.slugify(slug) == slug
+}
+
+test "network names stay in reserved ranges" (seed: u64, mut t: std.Tape) {
+    assert reserved_mail(blood_faker.internet.email(mut t))
+    let domain = blood_faker.internet.domain(mut t)
+    assert domain.ends_with(".example") && only(domain, "-.")
+    let url = blood_faker.internet.url(mut t)
+    assert url.starts_with("https://") && url.contains(".example/")
+    let v4 = blood_faker.internet.ipv4(mut t)
+    assert std.sys.Ipv4Addr.parse(v4)?.text() == v4
+    assert v4.starts_with("192.0.2.") || v4.starts_with("198.51.100.") || v4.starts_with("203.0.113.")
+    let v6 = blood_faker.internet.ipv6(mut t)
+    assert std.sys.Ipv6Addr.parse(v6)?.text() == v6
+    assert v6.starts_with("2001:db8:")
+}
+
+test "numbers stay inside any range" (seed: u64, mut t: std.Tape) {
+    let a = t.draw<u64>()
+    let b = t.draw<u64>()
+    let lo = std.num.min(a, b)
+    let hi = std.num.max(a, b)
+    let u = blood_faker.number.uint(mut t, lo, hi)
+    assert u >= lo && u <= hi
+    let c = t.draw<i64>()
+    let d = t.draw<i64>()
+    let i = blood_faker.number.int(mut t, std.num.min(c, d), std.num.max(c, d))
+    assert i >= std.num.min(c, d) && i <= std.num.max(c, d)
+    let from = c.to_f64()
+    let to = from + b.to_f64()
+    let f = blood_faker.number.float(mut t, from, to)
+    assert f >= from && f <= to
+}
+
+test "card numbers pass Luhn and any single changed digit fails it" (seed: u64, mut t: std.Tape) {
+    let card = blood_faker.finance.card_number(mut t)
+    assert card.len() == 16 && card.starts_with("9999")
+    assert blood_faker.finance.luhn_valid(card)
+    let at = t.pick(16)
+    let digit = ((card.byte(at) - '0').to_u64() + t.uint_span(1, 9)) % 10
+    assert !blood_faker.finance.luhn_valid("${card[0..at]}$digit${card[at + 1..]}")
+}
+
+test "lists respect their bounds and shuffles keep every element" (seed: u64, mut t: std.Tape) {
+    let xs = blood_faker.helpers.list(mut t, 2, 9) { mut t => t.pick(50) }
+    assert xs.len() >= 2 && xs.len() <= 9
+    let mixed = xs.clone()
+    blood_faker.helpers.shuffle(mut t, mut mixed)
+    mixed.sort()
+    xs.sort()
+    assert mixed == xs
+}
+
+test "weighted never picks a zero weight" (seed: u64, mut t: std.Tape) {
+    let weights = [t.pick(5), 0, t.pick(5) + 1, 0]
+    let i = blood_faker.helpers.weighted(mut t, weights)
+    assert weights[i] > 0
+}
+
+test "patterns keep their shape" (seed: u64, mut t: std.Tape) {
+    let s = blood_faker.helpers.pattern(mut t, "é#?-")
+    assert s.starts_with("é") && s.ends_with("-") && s.len() == 5
+    assert std.text.is_ascii_digit(s.byte(2)) && std.text.is_ascii_alpha(s.byte(3))
+}
+
+test "UUIDs are canonical version 4" (seed: u64, mut t: std.Tape) {
+    let text = blood_faker.helpers.uuid(mut t)
+    let id = std.Uuid.parse(text)?
+    assert id.text() == text && id.version() == 4
+    assert "89ab".contains(text[19..20])
+}
+
+test "text has the requested shape" (seed: u64, mut t: std.Tape) {
+    let n = t.pick(6)
+    let words = blood_faker.lorem.words(mut t, n)
+    assert if n == 0 { words == "" } else { words.split(" ").len() == n }
+    let sentence = blood_faker.lorem.sentence(mut t)
+    let count = sentence.split(" ").len()
+    assert count >= 4 && count <= 12 && sentence.ends_with(".")
+    assert sentence.byte(0) >= 'A' && sentence.byte(0) <= 'Z'
+}

@@ -1,0 +1,89 @@
+/// Postal addresses. Streets and cities are made up and don't belong to the country drawn with them.
+namespace blood_faker.address
+
+/// A country's English short name and ISO 3166-1 alpha-2 code.
+@derive(std.Json, Eq, Show)
+pub struct Country {
+    pub name: str,
+    pub code: str,
+}
+
+/// A made-up address. The parts are drawn separately, so it won't pass a postal lookup.
+@derive(std.Json, Eq, Show)
+pub struct Address {
+    pub street: str,
+    pub city: str,
+    pub postcode: str,
+    pub country: Country,
+}
+
+priv const STREET: [str; 24] = [
+    "Alder", "Bramble", "Canal", "Drift", "Elder", "Foundry", "Granite", "Heron", "Ivy", "Juniper",
+    "Kiln", "Larch", "Mill", "Nettle", "Orchard", "Poplar", "Quarry", "Rowan", "Station", "Thistle",
+    "Union", "Vine", "Willow", "Yew",
+]
+priv const STREET_KIND: [str; 7] = ["Street", "Road", "Avenue", "Lane", "Way", "Court", "Place"]
+priv const CITY_START: [str; 20] = [
+    "Amber", "Birch", "Clear", "Dun", "Elm", "Fair", "Glen", "Hazel", "Iron", "King", "Lang",
+    "Marl", "North", "Oak", "Pine", "Red", "Silver", "Thorn", "West", "Winter",
+]
+priv const CITY_END: [str; 14] = [
+    "bridge", "brook", "bury", "dale", "field", "ford", "haven", "mere", "mouth", "port", "stead",
+    "ton", "wick", "wood",
+]
+
+priv const COUNTRIES: [(str, str); 42] = [
+    ("Argentina", "AR"), ("Australia", "AU"), ("Austria", "AT"), ("Belgium", "BE"),
+    ("Brazil", "BR"), ("Canada", "CA"), ("Chile", "CL"), ("Colombia", "CO"),
+    ("Denmark", "DK"), ("Egypt", "EG"), ("Finland", "FI"), ("France", "FR"),
+    ("Germany", "DE"), ("Ghana", "GH"), ("Greece", "GR"), ("Iceland", "IS"),
+    ("India", "IN"), ("Indonesia", "ID"), ("Ireland", "IE"), ("Italy", "IT"),
+    ("Japan", "JP"), ("Kenya", "KE"), ("Malaysia", "MY"), ("Mexico", "MX"),
+    ("Morocco", "MA"), ("Nepal", "NP"), ("Netherlands", "NL"), ("New Zealand", "NZ"),
+    ("Nigeria", "NG"), ("Norway", "NO"), ("Peru", "PE"), ("Philippines", "PH"),
+    ("Poland", "PL"), ("Portugal", "PT"), ("Singapore", "SG"), ("South Africa", "ZA"),
+    ("Spain", "ES"), ("Sweden", "SE"), ("Switzerland", "CH"), ("Thailand", "TH"),
+    ("Uruguay", "UY"), ("Vietnam", "VN"),
+]
+
+/// A street name, such as `Alder Street`.
+pub fn street_name(mut t: std.Tape) -> str {
+    let name = blood_faker.helpers.one_of(mut t, STREET)
+    "$name ${blood_faker.helpers.one_of(mut t, STREET_KIND)}"
+}
+
+/// A house number from 1 to 999 and a street name.
+pub fn street(mut t: std.Tape) -> str {
+    let number = t.uint_span(1, 999)
+    "$number ${street_name(mut t)}"
+}
+
+/// An invented city name, such as `Amberbridge`. It can match a real place by chance.
+pub fn city(mut t: std.Tape) -> str {
+    let start = blood_faker.helpers.one_of(mut t, CITY_START)
+    "$start${blood_faker.helpers.one_of(mut t, CITY_END)}"
+}
+
+/// Five digits. Many countries use another format.
+pub fn postcode(mut t: std.Tape) -> str { blood_faker.number.digits(mut t, 5) }
+
+/// A country from a list of 42.
+pub fn country(mut t: std.Tape) -> Country {
+    let (name, code) = blood_faker.helpers.one_of(mut t, COUNTRIES)
+    Country { name, code }
+}
+
+impl std.Draw for Country {
+    fn draw(mut tape: std.Tape) -> Self { country(mut tape) }
+}
+
+impl std.Draw for Address {
+    fn draw(mut tape: std.Tape) -> Self {
+        Address {
+            street: street(mut tape),
+            city: city(mut tape),
+            postcode: postcode(mut tape),
+            country: country(mut tape),
+        }
+    }
+}
