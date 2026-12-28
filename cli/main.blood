@@ -1,13 +1,17 @@
-/// The `faker` command: synthetic records as JSON Lines.
+/// The `faker` command: synthetic records as JSON Lines or CSV.
 namespace blood_faker.cli
 
 /// What each line holds.
 @derive(cli.Value, Copy)
 pub enum Kind { Person, Address, Company, Money, Lorem }
 
-/// Print synthetic records as JSON Lines. The same options always print the same lines.
+/// How records are printed.
+@derive(cli.Value, Copy)
+pub enum Format { Jsonl, Csv }
+
+/// Print synthetic records as JSON Lines or CSV. The same options always print the same lines.
 @derive(cli.Command, Copy)
-@cli.Command(name: "faker", version: "0.1.0")
+@cli.Command(name: "faker", version: "0.2.0")
 pub struct Options {
     @cli.Command(short: "s", help: "Dataset seed", default: "0")
     seed: u64,
@@ -15,6 +19,8 @@ pub struct Options {
     count: u64,
     @cli.Command(help: "Record number to start from", default: "0")
     start: u64,
+    @cli.Command(short: "f", help: "jsonl, or csv with a header line", default: "jsonl")
+    format: Format,
     @cli.Command(positional: true, help: "person, address, company, money or lorem")
     kind: Kind,
 }
@@ -23,7 +29,7 @@ pub struct Options {
 pub fn line(o: Options, index: u64) -> str {
     let t = blood_faker.row(o.seed, index)
     match o.kind {
-        .Person => std.json.encode(t.draw<blood_faker.person.Person>()),
+        .Person => std.json.encode(blood_faker.person.unique(mut t, index)),
         .Address => std.json.encode(t.draw<blood_faker.address.Address>()),
         .Company => std.json.encode(t.draw<blood_faker.company.Company>()),
         .Money => std.json.encode(t.draw<blood_faker.finance.Money>()),
@@ -31,11 +37,61 @@ pub fn line(o: Options, index: u64) -> str {
     }
 }
 
-/// Writes `o.count` lines to standard output. Record numbers wrap after the largest `u64`.
+/// The columns of record `index`, each with its value as text.
+priv fn columns(o: Options, index: u64) -> Vec<(str, str)> {
+    let t = blood_faker.row(o.seed, index)
+    match o.kind {
+        .Person => {
+            let blood_faker.person.Person { first_name, last_name, email, phone } = blood_faker.person.unique(mut t, index)
+            [("first_name", first_name), ("last_name", last_name), ("email", email), ("phone", phone)]
+        }
+        .Address => {
+            let blood_faker.address.Address { street, city, state, postcode, country } = t.draw<blood_faker.address.Address>()
+            [
+                ("street", street), ("city", city), ("state", state), ("postcode", postcode),
+                ("country_name", country.name), ("country_code", country.code),
+            ]
+        }
+        .Company => {
+            let blood_faker.company.Company { name, industry, domain, tagline } = t.draw<blood_faker.company.Company>()
+            [("name", name), ("industry", industry), ("domain", domain), ("tagline", tagline)]
+        }
+        .Money => {
+            let blood_faker.finance.Money { minor, currency } = t.draw<blood_faker.finance.Money>()
+            [("minor", "$minor"), ("currency_code", currency.code), ("currency_decimals", "${currency.decimals}")]
+        }
+        .Lorem => [("text", blood_faker.lorem.sentence(mut t))],
+    }
+}
+
+/// `value` as one CSV field, quoted when RFC 4180 requires it.
+priv fn quoted(value: str) -> str {
+    if !value.contains(",") && !value.contains("\"") && !value.contains("\n") && !value.contains("\r") {
+        return value.clone()
+    }
+    "\"${value.replace("\"", "\"\"")}\""
+}
+
+/// Record `index` as one CSV line.
+pub fn csv_line(o: Options, index: u64) -> str {
+    std.text.join(columns(o, index).map { c => quoted(c.1) }, ",")
+}
+
+/// The CSV header for `o.kind`.
+pub fn csv_header(o: Options) -> str {
+    std.text.join(columns(o, 0).map { c => c.0.clone() }, ",")
+}
+
+/// Writes `o.count` lines to standard output, after a header line for CSV. Record numbers wrap after the largest `u64`.
 pub fn run(o: Options) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let out = std.io.StdoutWriter.new()
+    if o.format is .Csv {
+        out.write_str(csv_header(o))?
+        out.write_byte('\n')?
+    }
     for i in 0..o.count {
-        out.write_str(line(o, o.start.wrapping_add(i)))?
+        let index = o.start.wrapping_add(i)
+        out.write_str(match o.format { .Jsonl => line(o, index), .Csv => csv_line(o, index) })?
         out.write_byte('\n')?
     }
     out.finish()?

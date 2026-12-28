@@ -1,26 +1,26 @@
 # blood_faker
 
-Realistic, repeatable test data for [Blood](https://github.com/anomalyco/blood): people, internet names, addresses, companies, text, numbers and money.
+Realistic, repeatable test data for [Blood](https://github.com/anomalyco/blood): people, internet names, addresses, companies, dates, text, numbers and money.
 
 - **Same seed, same data.** There is no global state, clock or system randomness (`caps: []`).
 - **Works in property tests.** Generators draw from `std.Tape`, the choice stream behind `blood test`, so failing cases shrink and replay.
-- **Can't reach anyone.** Email, domain, IP and phone values come from ranges reserved for examples.
+- **Safe contact details.** Email, domain, IP and phone values come from ranges reserved for examples, so they can't reach anyone.
 - **No dependencies** beyond Blood's standard library.
 
-Version 0.1.0, written for and tested with Blood 0.0.25 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
+Version 0.2.0, written for and tested with Blood 0.0.25 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
 
 ## Install
 
 In a Blood project, run:
 
 ```sh
-blood pkg add github:Punit-Choudhary/blood_faker@v0.1.0
+blood pkg add github:Punit-Choudhary/blood_faker@v0.2.0
 ```
 
 Any Git URL works too, including a local one. If the repository has another name, add `--name blood_faker`:
 
 ```sh
-blood pkg add file:///path/to/blood_faker --tag v0.1.0
+blood pkg add file:///path/to/blood_faker --tag v0.2.0
 ```
 
 ## Use a seed
@@ -44,6 +44,38 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 ```
 
 `blood_faker.seeded` records every choice it makes, at 8 bytes each. For large datasets use `blood_faker.row`, which starts a new stream for each record.
+
+## Values that never repeat
+
+Names, emails and phone numbers repeat in large datasets. Where a column must be unique, pass the record number:
+
+```rust
+test "every email is different" {
+    let seen: Set<str> = []
+    for i in 0..1000 {
+        let row = blood_faker.row(42, i)
+        seen.insert(blood_faker.person.unique(mut row, i).email.clone())
+    }
+    assert seen.len() == 1000
+}
+```
+
+The number becomes part of the address, as in `ana.silva.42@example.com`. Two datasets that use the same numbers can still share an address.
+
+## Dates
+
+You always give the range. Nothing reads the clock, so the same seed keeps making the same dates:
+
+```rust
+test "customers are adults" {
+    let t = blood_faker.seeded(42)
+    let today = std.time.parse_date("2024-12-31")?
+    let born = blood_faker.date.birthday(mut t, today, 18, 65)
+    assert std.time.format_date(born) == "1966-03-14"
+}
+```
+
+`date.between` picks a day and `date.timestamp` a moment. They return `std.time` types: `std.time.format_date` and `std.time.format_rfc3339` turn them into text.
 
 ## Use it in a property test
 
@@ -69,13 +101,14 @@ Write checks as `assert got == want` where you can: a failure then prints both v
 
 ## Generators
 
-All take `mut t: std.Tape` first, except `slugify`, `luhn_valid` and `Money.text`.
+All take `mut t: std.Tape` first, except `slugify`, `luhn_valid`, `unique_username` and `Money.text`.
 
 | Namespace | Functions | Types for `t.draw<T>()` |
 |---|---|---|
-| `blood_faker.person` | `first_name` `last_name` `full_name` `phone` | `Person` |
-| `blood_faker.internet` | `username` `username_for` `email` `email_for` `domain` `url` `ipv4` `ipv6` | |
+| `blood_faker.person` | `first_name` `last_name` `full_name` `phone` `unique(index)` | `Person` |
+| `blood_faker.internet` | `username` `username_for` `email` `email_for` `unique_username` `unique_email` `domain` `url` `ipv4` `ipv6` | |
 | `blood_faker.address` | `street_name` `street` `city` `postcode` `country` | `Address` `Country` |
+| `blood_faker.date` | `between(lo, hi)` `timestamp(lo, hi)` `birthday(on, min_age, max_age)` | |
 | `blood_faker.company` | `name` `industry` `job_title` `tagline` | `Company` |
 | `blood_faker.lorem` | `word` `words(n)` `sentence` `paragraph(n)` | |
 | `blood_faker.number` | `uint(lo, hi)` `int(lo, hi)` `float(lo, hi)` `digits(n)` | |
@@ -86,30 +119,32 @@ The types also derive `std.Json`, `Eq` and `Show`. For exact signatures, run `bl
 
 ## Command line
 
-The `cli` package prints JSON Lines:
+The `cli` package prints JSON Lines, or CSV with `--format csv`:
 
 ```console
 $ blood run blood_faker.cli.main -- --seed 42 --count 2 person
-{"first_name":"Sami","last_name":"Rossi","email":"srossi96@example.net","phone":"+1-415-555-0126"}
-{"first_name":"Aiko","last_name":"Dimitrov","email":"adimitrov1@example.net","phone":"+1-617-555-0133"}
+{"first_name":"Bogdan","last_name":"Joshi","email":"bogdan.joshi.0@example.net","phone":"+1-303-555-0113"}
+{"first_name":"Juan","last_name":"Ahmadi","email":"juan.ahmadi.1@example.net","phone":"+1-415-555-0120"}
 ```
 
-Kinds are `person`, `address`, `company`, `money` and `lorem`. `--start N` begins at record N. To build a binary, run `blood build blood_faker.cli.main -o faker`.
+Kinds are `person`, `address`, `company`, `money` and `lorem`. `--start N` begins at record N, and each `person` has a unique email. To build a binary, run `blood build blood_faker.cli.main -o faker`.
+
+CSV lines end in `\n`, and values are plain text. A spreadsheet may read a phone number as a formula or drop the first zero of a postcode, so import those columns as text.
 
 ## Limits
 
-- **Not unique.** Emails and names repeat in large datasets. Add the record number where you need a unique value.
-- **English and ASCII only.** There are 50 first names and 50 last names, with no locales.
-- **Not consistent across fields.** An address's city, postcode and country are drawn separately and won't pass a postal lookup.
+- **ASCII only.** There are 200 first names and 200 last names, with no locales. Names aren't matched to a country.
+- **Addresses only look right.** The city, state, postcode format and country belong together, for 76 cities in 19 countries. The full postcode may not exist, and streets are English everywhere. An address can match a real one by chance, so don't post anything to it.
+- **Phone numbers repeat.** There are only 600, all North American.
 - **Not checked against real names.** An invented city, company or person can match a real one by chance.
 - **Card numbers** start with `9999`, which no card network uses. They pass a Luhn check, but a validator that knows card brands should refuse them.
 - **Not for secrets.** UUIDs and account numbers are predictable.
-- **Seeds aren't stable forever.** Golden tests guard the output within 0.1.x on Blood 0.0.25. A change to `std.rand` or to a word list can change it.
-- Bad arguments trap: an empty list for `one_of`, all-zero weights, `lo > hi`, or a float range wider than an `f64`.
+- **Seeds aren't stable forever.** Golden tests guard the output within 0.2.x on Blood 0.0.25. Most seeds make different data in 0.2.0 than in 0.1.0. A change to `std.rand` or to a word list can change it.
+- Bad arguments trap: an empty list for `one_of`, all-zero weights, `lo > hi`, `min_age > max_age`, or a float range wider than an `f64`.
 
 ## Data sources
 
-The word lists were written for this project. The Lorem ipsum words come from Cicero (public domain). Country and currency codes are facts from ISO 3166-1 and ISO 4217. Reserved ranges:
+The word lists were written for this project. City, state and postcode data is general knowledge about each country, written down by hand. The Lorem ipsum words come from Cicero (public domain). Country and currency codes are facts from ISO 3166-1 and ISO 4217. Reserved ranges:
 
 | Value | Range | Source |
 |---|---|---|

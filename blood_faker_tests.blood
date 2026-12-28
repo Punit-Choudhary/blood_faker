@@ -4,29 +4,36 @@ namespace blood_faker.tests
 
 test "golden: seed 42 always makes these values" {
     let t = blood_faker.seeded(42)
-    assert blood_faker.person.full_name(mut t) == "Nadia Popescu"
-    assert blood_faker.internet.email(mut t) == "ines_okafor62@example.org"
+    assert blood_faker.person.full_name(mut t) == "Nadia Fernandes"
+    assert blood_faker.internet.email(mut t) == "amir_olsen62@example.org"
     assert blood_faker.internet.url(mut t) == "https://umber-nimbus.example/excepteur/ullamco"
     assert blood_faker.internet.ipv4(mut t) == "198.51.100.103"
     assert blood_faker.internet.ipv6(mut t) == "2001:db8:47ed:6db7:aa47:e31c:2e7:8edc"
     assert blood_faker.address.street(mut t) == "354 Foundry Way"
-    assert blood_faker.address.city(mut t) == "Hazelhaven"
-    assert blood_faker.address.country(mut t).name == "Chile"
-    assert blood_faker.company.name(mut t) == "Bluefinch Analytics Co"
-    assert blood_faker.company.job_title(mut t) == "Lead Sales Engineer"
-    assert blood_faker.lorem.sentence(mut t) == "Eu deserunt elit velit cupidatat."
-    assert blood_faker.number.uint(mut t, 1, 1000) == 159
-    assert blood_faker.number.int(mut t, -1000, 1000) == 406
-    assert blood_faker.number.float(mut t, 0.0, 1.0) == 0.2868348563819797
-    assert blood_faker.finance.money(mut t, 1, 100000).text() == "815.54 EUR"
-    assert blood_faker.finance.card_number(mut t) == "9999446749306584"
-    assert blood_faker.helpers.uuid(mut t) == "f828b6a4-c0f0-4cef-9e40-2c0a9dd5bb41"
+    assert blood_faker.address.city(mut t) == "Groningen"
+    assert blood_faker.address.country(mut t).name == "Spain"
+    assert blood_faker.company.name(mut t) == "Mossgate Bakery Ltd"
+    assert blood_faker.company.job_title(mut t) == "Assistant Research Analyst"
+    assert blood_faker.lorem.sentence(mut t) == "Eiusmod eu deserunt elit velit."
+    assert blood_faker.number.uint(mut t, 1, 1000) == 94
+    assert blood_faker.number.int(mut t, -1000, 1000) == 604
+    assert blood_faker.number.float(mut t, 0.0, 1.0) == 0.6597289026595471
+    assert blood_faker.finance.money(mut t, 1, 100000).text() == "292.84 EUR"
+    assert blood_faker.finance.card_number(mut t) == "9999344674930652"
+    assert blood_faker.helpers.uuid(mut t) == "813f3c93-3ea1-4b6e-b828-b6a4c0f08cef"
 }
 
 test "golden: row 7 of dataset 42" {
     let t = blood_faker.row(42, 7)
     let who = t.draw<blood_faker.person.Person>()
-    assert std.json.encode(who) == r#"{"first_name":"Kavya","last_name":"Qureshi","email":"kqureshi55@example.com","phone":"+1-415-555-0118"}"#
+    assert std.json.encode(who) == r#"{"first_name":"Natalia","last_name":"Brennan","email":"nbrennan55@example.com","phone":"+1-415-555-0118"}"#
+}
+
+test "golden: an address and a unique person" {
+    let t = blood_faker.row(42, 8)
+    assert std.json.encode(t.draw<blood_faker.address.Address>()) == r#"{"street":"827 Vine Street","city":"Wroclaw","state":"Lower Silesia","postcode":"50-694","country":{"name":"Poland","code":"PL"}}"#
+    assert blood_faker.address.postcode(mut t) == "8075"
+    assert blood_faker.person.unique(mut t, 8).email == "ruth.dubois.8@example.org"
 }
 
 test "different seeds and rows make different people" {
@@ -108,4 +115,43 @@ test "names without ASCII letters still make a username" {
 test "slugify joins runs of other characters" {
     assert blood_faker.helpers.slugify("  Hello,  World! 42 ") == "hello-world-42"
     assert blood_faker.helpers.slugify("¡!") == ""
+}
+
+test "names are plain and none is listed twice" {
+    let t = blood_faker.seeded(8)
+    let first: Set<str> = []
+    let last: Set<str> = []
+    for _ in 0..4000 {
+        first.insert(blood_faker.person.first_name(mut t))
+        last.insert(blood_faker.person.last_name(mut t))
+    }
+    assert first.len() == 200 && last.len() == 200
+    for name in first.items_view() { assert std.text.is_ascii_alpha(name.byte(0)) && blood_faker.helpers.slugify(name).len() == name.len() }
+    for name in last.items_view() { assert std.text.is_ascii_alpha(name.byte(0)) && blood_faker.helpers.slugify(name).len() == name.len() }
+}
+
+test "a city always comes with the same state and country" {
+    let home: Map<str, str> = []
+    let codes: Set<str> = []
+    for i in 0..3000 {
+        let t = blood_faker.row(6, i)
+        let a = t.draw<blood_faker.address.Address>()
+        let place = "${a.state}, ${a.country.name} (${a.country.code})"
+        codes.insert(a.country.code)
+        if home.get_cloned(a.city) is .Some(seen) { assert seen == place }
+        home.insert(a.city, place)
+    }
+    assert home.len() == 76 && codes.len() == 19
+    assert home.get("Toronto")? == "Ontario, Canada (CA)"
+    assert home.get("Cardiff")? == "Wales, United Kingdom (GB)"
+}
+
+test "ten thousand unique people have ten thousand emails" {
+    let seen: Set<str> = []
+    for i in 0..10_000 {
+        let t = blood_faker.row(1, i)
+        seen.insert(blood_faker.person.unique(mut t, i).email.clone())
+    }
+    assert seen.len() == 10_000
+    assert blood_faker.internet.unique_username("", "李", 0) == "user.user.0"
 }

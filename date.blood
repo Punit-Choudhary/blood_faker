@@ -1,0 +1,25 @@
+/// Dates and times inside a range you give. Nothing here reads the clock, so a seed always makes
+/// the same dates. `std.time.format_date` and `std.time.format_rfc3339` turn them into text.
+namespace blood_faker.date
+
+/// A day from `lo` to `hi`, both included. Shrinks toward `lo`.
+pub fn between(mut t: std.Tape, lo: std.time.Date, hi: std.time.Date) -> std.time.Date requires lo <= hi {
+    let days = std.time.days_from_civil(hi) - std.time.days_from_civil(lo)
+    std.time.add_days(lo, t.uint_span(0, days.to_u64()).to_i64())
+}
+
+/// A moment from `lo` to `hi`, a whole number of seconds after `lo`. Shrinks toward `lo`.
+pub fn timestamp(mut t: std.Tape, lo: std.time.Timestamp, hi: std.time.Timestamp) -> std.time.Timestamp requires lo <= hi {
+    // The full range of a Timestamp is wider than `i64`, so the span is unsigned.
+    let span = hi.ns.to_u64().wrapping_sub(lo.ns.to_u64())
+    let after = t.uint_span(0, span / 1_000_000_000) * 1_000_000_000
+    std.time.Timestamp { ns: lo.ns.to_u64().wrapping_add(after).to_i64() }
+}
+
+/// The birth date of someone who is `min_age` to `max_age` whole years old on the day `on`.
+/// Someone born on 29 February turns a year older on 1 March when there is no 29 February.
+/// Shrinks toward the oldest.
+pub fn birthday(mut t: std.Tape, on: std.time.Date, min_age: u8, max_age: u8) -> std.time.Date requires min_age <= max_age {
+    let too_old = std.time.add_months(on, -12 * (max_age.to_i64() + 1))
+    between(mut t, std.time.add_days(too_old, 1), std.time.add_months(on, -12 * min_age.to_i64()))
+}

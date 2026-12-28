@@ -145,3 +145,51 @@ test "text has the requested shape" (seed: u64, mut t: std.Tape) {
     assert count >= 4 && count <= 12 && sentence.ends_with(".")
     assert sentence.byte(0) >= 'A' && sentence.byte(0) <= 'Z'
 }
+
+test "different indexes never share an email, whatever the names" (seed: u64, mut t: std.Tape) {
+    let a = t.draw<u64>()
+    let b = t.draw<u64>()
+    t.assume(a != b)
+    let one = blood_faker.internet.unique_username(t.utf8(40), t.ascii(40), a)
+    let two = blood_faker.internet.unique_username(t.utf8(40), t.ascii(40), b)
+    assert one != two
+    assert only(one, ".") && one.len() <= 64
+    let who = blood_faker.person.unique(mut t, a)
+    assert reserved_mail(who.email) && who.email.contains(".$a@")
+}
+
+/// The shape of a postcode: digits become `9`, uppercase letters `A`, and the rest is kept.
+priv fn shape(code: str) -> str {
+    let out = ""
+    for i in 0..code.len() {
+        let b = code.byte(i)
+        if std.text.is_ascii_digit(b) {
+            out.push_byte('9')
+        } else if b >= 'A' && b <= 'Z' {
+            out.push_byte('A')
+        } else {
+            out.push(code[i..i + 1])
+        }
+    }
+    out
+}
+
+test "a postcode has its country's format" (seed: u64, mut t: std.Tape) {
+    let a = t.draw<blood_faker.address.Address>()
+    let want = match a.country.code {
+        "US" | "FR" | "DE" | "IT" | "ES" | "MX" => "99999",
+        "AU" | "DK" | "NO" | "CH" | "ZA" => "9999",
+        "BR" => "99999-999",
+        "CA" => "A9A 9A9",
+        "GB" => "A9 9AA|AA9 9AA|AA99 9AA",
+        "IN" => "999999",
+        "JP" => "999-9999",
+        "NL" => "9999 AA",
+        "PL" => "99-999",
+        "SE" => "999 99",
+        _ => "",
+    }
+    assert "|$want|".contains("|${shape(a.postcode)}|")
+    assert !a.city.is_empty() && !a.state.is_empty()
+    assert a.country.name != a.country.code
+}

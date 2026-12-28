@@ -33,3 +33,22 @@ test "a full disk is an error, not silence" {
         assert r.is_err()
     }
 }
+
+test "csv has a header, one line for each record and the same data as jsonl" {
+    provide { std.sys.Stdio.Capture } {
+        run(cli.parse<Options>(["-s", "9", "-n", "2", "-f", "csv", "person"])?)?
+        let lines = std.sys.Stdio.Capture.stdout_text()?.lines()
+        assert lines.len() == 3
+        assert lines[0] == "first_name,last_name,email,phone"
+        let t = blood_faker.row(9, 1)
+        let who = blood_faker.person.unique(mut t, 1)
+        assert lines[2] == "${who.first_name},${who.last_name},${who.email},${who.phone}"
+    }
+}
+
+test "csv quotes only the fields that need it" {
+    assert quoted("plain text") == "plain text"
+    assert quoted("a,b") == "\"a,b\""
+    assert quoted("say \"hi\"") == "\"say \"\"hi\"\"\""
+    assert quoted("two\nlines") == "\"two\nlines\""
+}

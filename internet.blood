@@ -10,12 +10,12 @@ priv const HOST_WORDS: [str; 24] = [
     "timber", "umber", "velvet", "willow", "zephyr",
 ]
 
-/// The first 24 ASCII letters and digits of `name` in lowercase, or `"user"` when it has none.
-priv fn handle(name: str) -> str {
+/// The first `max` ASCII letters and digits of `name` in lowercase, or `"user"` when it has none.
+priv fn handle(name: str, max: u64) -> str {
     let out = ""
     for i in 0..name.len() {
         let b = name.byte(i)
-        if std.text.is_ascii_alnum(b) && out.len() < 24 { out.push_byte(std.text.ascii_lower(b)) }
+        if std.text.is_ascii_alnum(b) && out.len() < max { out.push_byte(std.text.ascii_lower(b)) }
     }
     if out.is_empty() { "user" } else { out }
 }
@@ -23,8 +23,8 @@ priv fn handle(name: str) -> str {
 /// A username made from a name, such as `ana.silva` or `asilva42`. Only ASCII letters, digits,
 /// `.` and `_`, at most 51 bytes.
 pub fn username_for(mut t: std.Tape, first_name: str, last_name: str) -> str {
-    let first = handle(first_name)
-    let last = handle(last_name)
+    let first = handle(first_name, 24)
+    let last = handle(last_name, 24)
     let out = match t.pick(3) {
         0 => "$first.$last",
         1 => "${first}_$last",
@@ -42,8 +42,19 @@ pub fn username(mut t: std.Tape) -> str {
     username_for(mut t, first, last)
 }
 
-/// An address for a name at `example.com`, `example.org` or `example.net`. Not unique: put a
-/// record number in it if your data needs that.
+/// A username no other `index` can have, whatever the names: `ana.silva.42` for index 42. At most
+/// 64 bytes, the longest name an email address allows before its `@`.
+pub fn unique_username(first_name: str, last_name: str, index: u64) -> str {
+    "${handle(first_name, 21)}.${handle(last_name, 21)}.$index"
+}
+
+/// An address no other `index` can have, at a reserved domain.
+pub fn unique_email(mut t: std.Tape, first_name: str, last_name: str, index: u64) -> str {
+    "${unique_username(first_name, last_name, index)}@${blood_faker.helpers.one_of(mut t, MAIL_DOMAINS)}"
+}
+
+/// An address for a name at `example.com`, `example.org` or `example.net`. It can repeat: use
+/// [[blood_faker.internet.unique_email]] where it must not.
 pub fn email_for(mut t: std.Tape, first_name: str, last_name: str) -> str {
     let user = username_for(mut t, first_name, last_name)
     "$user@${blood_faker.helpers.one_of(mut t, MAIL_DOMAINS)}"

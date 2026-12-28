@@ -1,7 +1,8 @@
 /// People: names, a phone number that can't ring anyone, and a matching reserved email address.
 namespace blood_faker.person
 
-/// A made-up person. The email is built from the name.
+/// A made-up person. The email is built from the name and can repeat: use
+/// [[blood_faker.person.unique]] where it must not.
 @derive(std.Json, Eq, Show)
 pub struct Person {
     pub first_name: str,
@@ -10,21 +11,52 @@ pub struct Person {
     pub phone: str,
 }
 
-priv const FIRST: [str; 50] = [
+priv const FIRST: [str; 200] = [
     "Ana", "Ben", "Chidi", "Dana", "Emeka", "Farah", "Goran", "Hana", "Ines", "Jonas", "Kavya",
     "Leo", "Mei", "Nadia", "Omar", "Priya", "Quinn", "Rosa", "Sami", "Tara", "Uma", "Viktor",
     "Wanda", "Ximena", "Yusuf", "Zoe", "Aiko", "Bruno", "Carmen", "Diego", "Elif", "Femi", "Greta",
     "Hugo", "Isla", "Jamal", "Kofi", "Lina", "Marco", "Noor", "Olga", "Pavel", "Rania", "Stefan",
-    "Thandi", "Ulla", "Vera", "Wei", "Yara", "Zane",
+    "Thandi", "Ulla", "Vera", "Wei", "Yara", "Zane", "Abena", "Adam", "Agnes", "Ahmed", "Alba",
+    "Alejandro", "Alice", "Amara", "Amir", "Anders", "Anika", "Anton", "Arjun", "Astrid", "Ayesha",
+    "Beatriz", "Bilal", "Birgit", "Bogdan", "Camila", "Carlos", "Cecilia", "Chiara", "Chloe",
+    "Clara", "Conor", "Dalia", "Daniel", "Daria", "David", "Deepa", "Dimitri", "Dina", "Edgar",
+    "Eduardo", "Eero", "Elena", "Elias", "Emil", "Emma", "Erik", "Esther", "Eva", "Fatima", "Felix",
+    "Fiona", "Freya", "Gabriel", "Gemma", "Georg", "Gita", "Gustav", "Habib", "Hamza", "Haruto",
+    "Hassan", "Helena", "Henrik", "Hiroshi", "Ibrahim", "Ida", "Igor", "Ilse", "Imani", "Imran",
+    "Ingrid", "Irina", "Ivan", "Jakub", "Jana", "Jasmin", "Javier", "Jelena", "Joana", "Johan",
+    "Jorge", "Juan", "Julia", "Kai", "Karim", "Katya", "Kenji", "Khadija", "Klara", "Lars",
+    "Latifa", "Laura", "Leila", "Liam", "Linh", "Lucas", "Lucia", "Magnus", "Maja", "Malik",
+    "Manuel", "Maria", "Marta", "Mateo", "Matilda", "Maya", "Mehmet", "Mia", "Miguel", "Mina",
+    "Mirko", "Mohamed", "Monika", "Nabil", "Naomi", "Natalia", "Neema", "Nia", "Nikolai", "Nina",
+    "Noah", "Nora", "Oliver", "Oscar", "Otto", "Paula", "Pedro", "Petra", "Rafael", "Rahul", "Ravi",
+    "Renata", "Ricardo", "Robin", "Roman", "Ruth", "Sana", "Sara", "Sergio", "Signe", "Simon",
+    "Sofia", "Sunita", "Sven", "Tariq", "Teresa", "Tomas", "Tuan", "Valentina", "Vikram", "Willem",
+    "Yuki", "Yusra", "Zainab", "Zuri",
 ]
 
-priv const LAST: [str; 50] = [
+priv const LAST: [str; 200] = [
     "Abara", "Bauer", "Castillo", "Dimitrov", "Eriksen", "Fofana", "Garcia", "Haddad", "Ivanova",
     "Jensen", "Kim", "Lindgren", "Mehta", "Nakamura", "Okafor", "Petrov", "Qureshi", "Rossi",
-    "Silva", "Tanaka", "Umar", "Vargas", "Walker", "Xu", "Yilmaz", "Zhang", "Achterberg", "Banerjee",
-    "Costa", "Dlamini", "Edwards", "Fischer", "Gupta", "Hughes", "Ito", "Johansson", "Kowalski",
-    "Lopez", "Mbeki", "Novak", "Osei", "Popescu", "Reyes", "Santos", "Tran", "Usman", "Virtanen",
-    "Weber", "Yamada", "Ziegler",
+    "Silva", "Tanaka", "Umar", "Vargas", "Walker", "Xu", "Yilmaz", "Zhang", "Achterberg",
+    "Banerjee", "Costa", "Dlamini", "Edwards", "Fischer", "Gupta", "Hughes", "Ito", "Johansson",
+    "Kowalski", "Lopez", "Mbeki", "Novak", "Osei", "Popescu", "Reyes", "Santos", "Tran", "Usman",
+    "Virtanen", "Weber", "Yamada", "Ziegler", "Abdi", "Acosta", "Adeyemi", "Ahmadi", "Almeida",
+    "Andersen", "Aydin", "Bakker", "Balogun", "Barros", "Becker", "Bello", "Berg", "Bianchi",
+    "Boateng", "Bondarenko", "Brennan", "Bui", "Campos", "Cardoso", "Carlsen", "Chaudhry", "Chen",
+    "Chowdhury", "Cohen", "Conti", "Cruz", "Dahl", "Danso", "Das", "Demir", "Desai", "Diallo",
+    "Diaz", "Doyle", "Dubois", "Duarte", "Dvorak", "Ekstrom", "Eze", "Farouk", "Fernandes",
+    "Ferrari", "Flores", "Fontaine", "Fraser", "Fujita", "Gallo", "Georgiou", "Girard", "Gomez",
+    "Gonzalez", "Greco", "Haas", "Hakimi", "Hansen", "Hashemi", "Hernandez", "Hoang", "Hoffmann",
+    "Horvat", "Hosseini", "Hussain", "Ibarra", "Iqbal", "Jansen", "Jimenez", "Joshi", "Kamau",
+    "Kaplan", "Kato", "Kaya", "Keller", "Khalil", "Khan", "Kimura", "Klein", "Kovacs", "Kruger",
+    "Kumar", "Larsen", "Laurent", "Lee", "Lehmann", "Lim", "Lund", "Mahmoud", "Malik", "Marino",
+    "Martins", "Mazur", "Medina", "Mendoza", "Mensah", "Meyer", "Molina", "Moreau", "Moretti",
+    "Morales", "Mori", "Murphy", "Mutua", "Mwangi", "Nair", "Navarro", "Ndiaye", "Nguyen",
+    "Nielsen", "Nikolaidis", "Nilsen", "Nowak", "Nunez", "Ochoa", "Okoye", "Olsen", "Ortega",
+    "Ozturk", "Papadakis", "Park", "Patel", "Pavlov", "Pereira", "Pham", "Pillai", "Pinto", "Ramos",
+    "Rao", "Richter", "Rivera", "Romano", "Roux", "Saito", "Salazar", "Sato", "Schmidt",
+    "Schneider", "Shah", "Sharma", "Singh", "Sokolov", "Suzuki", "Svensson", "Takahashi", "Torres",
+    "Traore", "Vasquez", "Visser", "Vogel", "Watanabe", "Zielinski",
 ]
 
 /// Real area codes. Every one of them keeps 555-0100 to 555-0199 for fiction.
@@ -43,6 +75,15 @@ pub fn full_name(mut t: std.Tape) -> str { "${first_name(mut t)} ${last_name(mut
 pub fn phone(mut t: std.Tape) -> str {
     let area = blood_faker.helpers.one_of(mut t, AREA)
     "+1-$area-555-01${blood_faker.number.digits(mut t, 2)}"
+}
+
+/// A person whose email no other `index` can have: the index is part of it, as in
+/// `ana.silva.42@example.com`. Names and phone numbers still repeat.
+pub fn unique(mut t: std.Tape, index: u64) -> Person {
+    let first_name = first_name(mut t)
+    let last_name = last_name(mut t)
+    let email = blood_faker.internet.unique_email(mut t, first_name, last_name, index)
+    Person { first_name, last_name, email, phone: phone(mut t) }
 }
 
 impl std.Draw for Person {

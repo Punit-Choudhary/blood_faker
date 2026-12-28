@@ -1,16 +1,16 @@
 ---
 name: blood_faker
-description: Generate deterministic fake test data (people, emails, addresses, companies, money, text) in Blood with the `blood_faker` package. Use when a Blood task needs seeded fixtures, sample records, or realistic input for a `std.Tape` property test.
+description: Generate deterministic fake test data (people, emails, addresses, companies, dates, money, text) in Blood with the `blood_faker` package. Use when a Blood task needs seeded fixtures, sample records, or realistic input for a `std.Tape` property test.
 ---
 
 # blood_faker
 
-Package `blood_faker` 0.1.0, tested with Blood 0.0.25. For exact signatures, run `blood map --sig 'blood_faker.*'`; don't guess names.
+Package `blood_faker` 0.2.0, tested with Blood 0.0.25. For exact signatures, run `blood map --sig 'blood_faker.*'`; don't guess names.
 
-Install from a Git URL that has a `v0.1.0` tag. Add `--name blood_faker` if the repository isn't called `blood_faker`:
+Install from a Git URL that has a `v0.2.0` tag. Add `--name blood_faker` if the repository isn't called `blood_faker`:
 
 ```sh
-blood pkg add <git-url> --tag v0.1.0
+blood pkg add <git-url> --tag v0.2.0
 ```
 
 ## Rules
@@ -21,7 +21,9 @@ blood pkg add <git-url> --tag v0.1.0
    `test "name" (seed: u64, mut t: std.Tape) { ... }`
 4. **Whole records:** `t.draw<blood_faker.person.Person>()`. Also `address.Address`, `address.Country`, `company.Company`, `finance.Money` and `finance.Currency`.
 5. **Your own types:** put those in a struct with `@derive(std.Draw)`, then `t.draw<YourType>()`.
-6. **Your own values:** build them from `blood_faker.helpers`: `one_of`, `weighted`, `chance`, `shuffle`, `list`, `pattern`, `slugify`, `uuid`.
+6. **Unique emails:** `blood_faker.person.unique(mut t, i)` or `blood_faker.internet.unique_email(mut t, first, last, i)`, with the record index.
+7. **Dates:** `blood_faker.date.between`, `timestamp` and `birthday` take the range from you and return `std.time` types. There is no "today".
+8. **Your own values:** build them from `blood_faker.helpers`: `one_of`, `weighted`, `chance`, `shuffle`, `list`, `pattern`, `slugify`, `uuid`.
 
 ```rust
 let t = blood_faker.row(42, 0)
@@ -32,7 +34,7 @@ let tags = blood_faker.helpers.list(mut t, 1, 3) { mut t => blood_faker.lorem.wo
 
 ## Watch for
 
-- Values aren't unique. Add the record index if a column must be.
+- `Person`, `email` and `username` repeat. Use the `unique` functions if a column must not.
 - Changing the order of draws changes every later value from that tape.
 - `money(lo, hi)` counts minor units (cents). Print with `m.text()`.
 - `lo > hi`, an empty `one_of` list and all-zero weights trap.

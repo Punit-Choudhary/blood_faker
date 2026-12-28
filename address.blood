@@ -1,18 +1,21 @@
-/// Postal addresses. Streets and cities are made up and don't belong to the country drawn with them.
+/// Postal addresses. The city, state, postcode and country belong together. Streets are made up.
 namespace blood_faker.address
 
-/// A country's English short name and ISO 3166-1 alpha-2 code.
+/// A country's common English name and ISO 3166-1 alpha-2 code.
 @derive(std.Json, Eq, Show)
 pub struct Country {
     pub name: str,
     pub code: str,
 }
 
-/// A made-up address. The parts are drawn separately, so it won't pass a postal lookup.
+/// A made-up street in a real city. The postcode has the country's format and starts like the
+/// city's own postcodes, but the full code may not exist, or may belong to another street.
 @derive(std.Json, Eq, Show)
 pub struct Address {
     pub street: str,
     pub city: str,
+    /// The state, province or region.
+    pub state: str,
     pub postcode: str,
     pub country: Country,
 }
@@ -23,16 +26,93 @@ priv const STREET: [str; 24] = [
     "Union", "Vine", "Willow", "Yew",
 ]
 priv const STREET_KIND: [str; 7] = ["Street", "Road", "Avenue", "Lane", "Way", "Court", "Place"]
-priv const CITY_START: [str; 20] = [
-    "Amber", "Birch", "Clear", "Dun", "Elm", "Fair", "Glen", "Hazel", "Iron", "King", "Lang",
-    "Marl", "North", "Oak", "Pine", "Red", "Silver", "Thorn", "West", "Winter",
-]
-priv const CITY_END: [str; 14] = [
-    "bridge", "brook", "bury", "dale", "field", "ford", "haven", "mere", "mouth", "port", "stead",
-    "ton", "wick", "wood",
+
+/// Country code, city, state and postcode template. In a template `#` is a digit and `@` an
+/// uppercase letter. Four cities for each country. Names are in English or without accents.
+priv const PLACES: [(str, str, str, str); 76] = [
+    ("US", "New York", "New York", "100##"),
+    ("US", "Chicago", "Illinois", "606##"),
+    ("US", "Houston", "Texas", "770##"),
+    ("US", "Seattle", "Washington", "981##"),
+    ("AU", "Sydney", "New South Wales", "20##"),
+    ("AU", "Melbourne", "Victoria", "30##"),
+    ("AU", "Brisbane", "Queensland", "40##"),
+    ("AU", "Perth", "Western Australia", "60##"),
+    ("BR", "Sao Paulo", "Sao Paulo", "01###-###"),
+    ("BR", "Rio de Janeiro", "Rio de Janeiro", "20###-###"),
+    ("BR", "Salvador", "Bahia", "40###-###"),
+    ("BR", "Curitiba", "Parana", "80###-###"),
+    ("CA", "Toronto", "Ontario", "M5V #@#"),
+    ("CA", "Vancouver", "British Columbia", "V6B #@#"),
+    ("CA", "Calgary", "Alberta", "T2P #@#"),
+    ("CA", "Montreal", "Quebec", "H3B #@#"),
+    ("DK", "Copenhagen", "Capital Region", "1###"),
+    ("DK", "Aarhus", "Central Denmark", "80##"),
+    ("DK", "Odense", "Southern Denmark", "50##"),
+    ("DK", "Aalborg", "North Denmark", "90##"),
+    ("FR", "Paris", "Ile-de-France", "750##"),
+    ("FR", "Lyon", "Auvergne-Rhone-Alpes", "6900#"),
+    ("FR", "Marseille", "Provence-Alpes-Cote d'Azur", "130##"),
+    ("FR", "Toulouse", "Occitanie", "31#00"),
+    ("DE", "Berlin", "Berlin", "101##"),
+    ("DE", "Hamburg", "Hamburg", "200##"),
+    ("DE", "Munich", "Bavaria", "803##"),
+    ("DE", "Cologne", "North Rhine-Westphalia", "506##"),
+    ("IN", "Mumbai", "Maharashtra", "4000##"),
+    ("IN", "New Delhi", "Delhi", "1100##"),
+    ("IN", "Bengaluru", "Karnataka", "5600##"),
+    ("IN", "Chennai", "Tamil Nadu", "6000##"),
+    ("IT", "Rome", "Lazio", "001##"),
+    ("IT", "Milan", "Lombardy", "201##"),
+    ("IT", "Naples", "Campania", "801##"),
+    ("IT", "Turin", "Piedmont", "101##"),
+    ("JP", "Tokyo", "Tokyo", "100-00##"),
+    ("JP", "Osaka", "Osaka", "530-00##"),
+    ("JP", "Kyoto", "Kyoto", "600-80##"),
+    ("JP", "Sapporo", "Hokkaido", "060-00##"),
+    ("MX", "Mexico City", "Mexico City", "06###"),
+    ("MX", "Guadalajara", "Jalisco", "44###"),
+    ("MX", "Monterrey", "Nuevo Leon", "64###"),
+    ("MX", "Puebla", "Puebla", "72###"),
+    ("NL", "Amsterdam", "North Holland", "10## @@"),
+    ("NL", "Rotterdam", "South Holland", "30## @@"),
+    ("NL", "Utrecht", "Utrecht", "35## @@"),
+    ("NL", "Groningen", "Groningen", "97## @@"),
+    ("NO", "Oslo", "Oslo", "01##"),
+    ("NO", "Bergen", "Vestland", "50##"),
+    ("NO", "Trondheim", "Trondelag", "70##"),
+    ("NO", "Stavanger", "Rogaland", "40##"),
+    ("PL", "Warsaw", "Masovia", "00-###"),
+    ("PL", "Krakow", "Lesser Poland", "31-###"),
+    ("PL", "Gdansk", "Pomerania", "80-###"),
+    ("PL", "Wroclaw", "Lower Silesia", "50-###"),
+    ("ZA", "Cape Town", "Western Cape", "80##"),
+    ("ZA", "Johannesburg", "Gauteng", "20##"),
+    ("ZA", "Durban", "KwaZulu-Natal", "40##"),
+    ("ZA", "Pretoria", "Gauteng", "00##"),
+    ("ES", "Madrid", "Madrid", "280##"),
+    ("ES", "Barcelona", "Catalonia", "080##"),
+    ("ES", "Seville", "Andalusia", "410##"),
+    ("ES", "Valencia", "Valencia", "460##"),
+    ("SE", "Stockholm", "Stockholm", "11# ##"),
+    ("SE", "Gothenburg", "Vastra Gotaland", "41# ##"),
+    ("SE", "Malmo", "Skane", "21# ##"),
+    ("SE", "Uppsala", "Uppsala", "75# ##"),
+    ("CH", "Zurich", "Zurich", "80##"),
+    ("CH", "Geneva", "Geneva", "12##"),
+    ("CH", "Bern", "Bern", "30##"),
+    ("CH", "Basel", "Basel-Stadt", "40##"),
+    ("GB", "London", "England", "E1 #@@"),
+    ("GB", "Manchester", "England", "M1 #@@"),
+    ("GB", "Edinburgh", "Scotland", "EH1 #@@"),
+    ("GB", "Cardiff", "Wales", "CF10 #@@"),
 ]
 
-priv const COUNTRIES: [(str, str); 42] = [
+/// Letters that the postcodes of Canada, the Netherlands and the United Kingdom all allow. Without
+/// `S`, no Dutch code ends in a pair that is never issued.
+priv const POSTCODE_LETTERS: str = "ABEGHJLNPRTWXYZ"
+
+priv const COUNTRIES: [(str, str); 44] = [
     ("Argentina", "AR"), ("Australia", "AU"), ("Austria", "AT"), ("Belgium", "BE"),
     ("Brazil", "BR"), ("Canada", "CA"), ("Chile", "CL"), ("Colombia", "CO"),
     ("Denmark", "DK"), ("Egypt", "EG"), ("Finland", "FI"), ("France", "FR"),
@@ -43,7 +123,7 @@ priv const COUNTRIES: [(str, str); 42] = [
     ("Nigeria", "NG"), ("Norway", "NO"), ("Peru", "PE"), ("Philippines", "PH"),
     ("Poland", "PL"), ("Portugal", "PT"), ("Singapore", "SG"), ("South Africa", "ZA"),
     ("Spain", "ES"), ("Sweden", "SE"), ("Switzerland", "CH"), ("Thailand", "TH"),
-    ("Uruguay", "UY"), ("Vietnam", "VN"),
+    ("United Kingdom", "GB"), ("United States", "US"), ("Uruguay", "UY"), ("Vietnam", "VN"),
 ]
 
 /// A street name, such as `Alder Street`.
@@ -58,16 +138,40 @@ pub fn street(mut t: std.Tape) -> str {
     "$number ${street_name(mut t)}"
 }
 
-/// An invented city name, such as `Amberbridge`. It can match a real place by chance.
-pub fn city(mut t: std.Tape) -> str {
-    let start = blood_faker.helpers.one_of(mut t, CITY_START)
-    "$start${blood_faker.helpers.one_of(mut t, CITY_END)}"
+/// A large city from the list that [[blood_faker.address.Address]] uses.
+pub fn city(mut t: std.Tape) -> str { blood_faker.helpers.one_of(mut t, PLACES).1 }
+
+/// A postcode in the format of one of the 19 countries with cities, such as `10012` or `M5V 2T6`.
+pub fn postcode(mut t: std.Tape) -> str {
+    let template = blood_faker.helpers.one_of(mut t, PLACES).3
+    fill(mut t, template)
 }
 
-/// Five digits. Many countries use another format.
-pub fn postcode(mut t: std.Tape) -> str { blood_faker.number.digits(mut t, 5) }
+/// Fills in a postcode template.
+priv fn fill(mut t: std.Tape, template: str) -> str {
+    let out = ""
+    for c in template.chars() {
+        if c == '#' {
+            out.push_u64(t.pick(10))
+        } else if c == '@' {
+            let at = t.pick(POSTCODE_LETTERS.len())
+            out.push(POSTCODE_LETTERS[at..at + 1])
+        } else {
+            out.push_char(c)
+        }
+    }
+    out
+}
 
-/// A country from a list of 42.
+/// The English name for a code in `COUNTRIES`.
+priv fn country_name(code: str) -> str {
+    for (name, c) in COUNTRIES {
+        if c == code { return name.clone() }
+    }
+    code.clone()
+}
+
+/// A country from a list of 44, more than [[blood_faker.address.Address]] uses.
 pub fn country(mut t: std.Tape) -> Country {
     let (name, code) = blood_faker.helpers.one_of(mut t, COUNTRIES)
     Country { name, code }
@@ -79,11 +183,9 @@ impl std.Draw for Country {
 
 impl std.Draw for Address {
     fn draw(mut tape: std.Tape) -> Self {
-        Address {
-            street: street(mut tape),
-            city: city(mut tape),
-            postcode: postcode(mut tape),
-            country: country(mut tape),
-        }
+        let street = street(mut tape)
+        let (code, city, state, template) = blood_faker.helpers.one_of(mut tape, PLACES)
+        let postcode = fill(mut tape, template)
+        Address { street, city, state, postcode, country: Country { name: country_name(code), code } }
     }
 }

@@ -24,6 +24,10 @@ for kind in person address company money lorem; do
     blood run blood_faker.cli.main -- -s 9 -n 200 "$kind" > "$tmp/dev"
     [ "$(wc -l < "$tmp/built")" -eq 200 ]
     cmp "$tmp/built" "$tmp/dev"
+    "$tmp/faker" -s 9 -n 200 -f csv "$kind" > "$tmp/built"
+    blood run blood_faker.cli.main -- -s 9 -n 200 -f csv "$kind" > "$tmp/dev"
+    [ "$(wc -l < "$tmp/built")" -eq 201 ]
+    cmp "$tmp/built" "$tmp/dev"
 done
 
 echo "== install into a separate project"
@@ -33,16 +37,16 @@ cd "$tmp/blood_faker"
 git init -q
 git add -A
 git -c user.name=verify -c user.email=verify@example.com -c commit.gpgsign=false commit -qm snapshot
-git -c tag.gpgsign=false tag v0.1.0
+git -c tag.gpgsign=false tag v0.2.0
 cd "$tmp"
 blood new app
 cd app
-blood pkg add "file://$tmp/blood_faker" --tag v0.1.0
+blood pkg add "file://$tmp/blood_faker" --tag v0.2.0
 awk '/^```rust$/ { on = 1; next } /^```$/ { on = 0 } on' "$root/README.md" > main.blood
 blood check
 blood test
 blood run | tee "$tmp/run1"
 blood run > "$tmp/run2"
 cmp "$tmp/run1" "$tmp/run2"
-grep -q '^Nadia Popescu ' "$tmp/run1"
+grep -q '^Nadia Fernandes ' "$tmp/run1"
 echo "verify: all passed"

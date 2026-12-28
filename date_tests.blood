@@ -1,0 +1,82 @@
+/// Dates checked against a plain calendar rule, not against the code under test.
+namespace blood_faker.tests
+
+/// Whole years from `born` to `on`, counted from year, month and day.
+priv fn age(born: std.time.Date, on: std.time.Date) -> i64 {
+    let years = on.year.to_i64() - born.year.to_i64()
+    if on.month < born.month || (on.month == born.month && on.day < born.day) { years - 1 } else { years }
+}
+
+priv fn any_date(mut t: std.Tape) -> std.time.Date {
+    std.time.civil_from_days(t.int_span(-200_000, 200_000))
+}
+
+test "golden: seed 42 always makes these dates" {
+    let t = blood_faker.seeded(42)
+    let lo = std.time.parse_date("2024-01-01")?
+    let hi = std.time.parse_date("2024-12-31")?
+    assert std.time.format_date(blood_faker.date.between(mut t, lo, hi)) == "2024-05-25"
+    assert std.time.format_date(blood_faker.date.birthday(mut t, hi, 18, 65)) == "1981-06-05"
+    let from = std.time.parse_rfc3339("2024-01-01T00:00:00Z")?
+    let to = std.time.parse_rfc3339("2024-12-31T23:59:59Z")?
+    assert std.time.format_rfc3339(blood_faker.date.timestamp(mut t, from, to)) == "2024-04-07T02:24:18Z"
+}
+
+test "a birthday range covers exactly the days that give those ages" {
+    // Leap days and ordinary days, on both sides of 29 February.
+    for text in ["2024-02-29", "2023-02-28", "2023-03-01", "2024-03-01", "2025-01-01", "2024-12-31"] {
+        let on = std.time.parse_date(text)?
+        let seen: Set<i64> = []
+        let t = blood_faker.seeded(1)
+        for _ in 0..6000 {
+            let born = blood_faker.date.birthday(mut t, on, 18, 19)
+            assert age(born, on) == 18 || age(born, on) == 19
+            seen.insert(std.time.days_from_civil(born))
+        }
+        // Every day of the range turned up, and the days just outside it have other ages.
+        let first = std.i64.MAX
+        let last = std.i64.MIN
+        for d in seen.items_view() {
+            first = std.num.min(first, d)
+            last = std.num.max(last, d)
+        }
+        assert seen.len().to_i64() == last - first + 1
+        assert age(std.time.civil_from_days(first - 1), on) == 20
+        assert age(std.time.civil_from_days(last + 1), on) == 17
+    }
+}
+
+test "dates stay in range and reach both ends" (seed: u64, mut t: std.Tape) {
+    let a = any_date(mut t)
+    let b = any_date(mut t)
+    let lo = if a <= b { a } else { b }
+    let hi = if a <= b { b } else { a }
+    let d = blood_faker.date.between(mut t, lo, hi)
+    assert d >= lo && d <= hi
+    assert blood_faker.date.between(mut t, lo, lo) == lo
+    let min = t.pick(100).to_u8()
+    let max = min + t.pick(50).to_u8()
+    let years = age(blood_faker.date.birthday(mut t, hi, min, max), hi)
+    assert years >= min.to_i64() && years <= max.to_i64()
+}
+
+test "timestamps stay in any range" (seed: u64, mut t: std.Tape) {
+    let a = t.draw<i64>()
+    let b = t.draw<i64>()
+    let lo = std.time.Timestamp { ns: std.num.min(a, b) }
+    let hi = std.time.Timestamp { ns: std.num.max(a, b) }
+    let at = blood_faker.date.timestamp(mut t, lo, hi)
+    assert at >= lo && at <= hi
+    assert at.ns.to_u64().wrapping_sub(lo.ns.to_u64()) % 1_000_000_000 == 0
+}
+
+test "timestamps cover the widest range" {
+    let t = blood_faker.seeded(5)
+    let lo = std.time.Timestamp { ns: std.i64.MIN }
+    let hi = std.time.Timestamp { ns: std.i64.MAX }
+    let early: u64 = 0
+    for _ in 0..200 {
+        if blood_faker.date.timestamp(mut t, lo, hi).ns < 0 { early += 1 }
+    }
+    assert early > 60 && early < 140
+}

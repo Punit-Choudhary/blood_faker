@@ -5,21 +5,25 @@ namespace examples
 @derive(std.Json, Eq, Show)
 pub struct Order {
     pub id: str,
+    pub placed: str,
     pub sku: str,
     pub status: str,
     pub buyer: blood_faker.person.Person,
     pub total: blood_faker.finance.Money,
 }
 
-/// Order `index` of the fixture for `seed`.
+/// Order `index` of the fixture for `seed`, placed some time in 2024.
 pub fn order(seed: u64, index: u64) -> Order {
     let t = blood_faker.row(seed, index)
+    let from = std.time.Timestamp { ns: 1_704_067_200_000_000_000 }
+    let to = std.time.Timestamp { ns: 1_735_689_599_000_000_000 }
     let statuses: Vec<str> = ["paid", "shipped", "refunded"]
     Order {
         id: blood_faker.helpers.uuid(mut t),
+        placed: std.time.format_rfc3339(blood_faker.date.timestamp(mut t, from, to)),
         sku: blood_faker.helpers.pattern(mut t, "sku-??-####"),
         status: statuses[blood_faker.helpers.weighted(mut t, [6, 3, 1])].clone(),
-        buyer: t.draw<blood_faker.person.Person>(),
+        buyer: blood_faker.person.unique(mut t, index),
         total: blood_faker.finance.money(mut t, 500, 25_000),
     }
 }
@@ -44,7 +48,9 @@ test "a fixture file reads back as the same orders" {
         let lines = std.sys.Fs.read_text("orders.jsonl")?.lines()
         assert lines.len() == 20
         for i in 0..20 {
-            assert std.json.decode<Order>(lines[i])? == order(7, i)
+            let o = std.json.decode<Order>(lines[i])?
+            assert o == order(7, i)
+            assert o.placed.starts_with("2024-") && o.placed.ends_with("Z")
         }
     }
 }
