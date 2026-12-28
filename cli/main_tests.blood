@@ -72,5 +72,6 @@ test "csv quotes only the fields that need it" {
     assert quoted("plain text") == "plain text"
     assert quoted("a,b") == "\"a,b\""
     assert quoted("say \"hi\"") == "\"say \"\"hi\"\"\""
+    assert quoted("a\rb") == "\"a\rb\""
     assert quoted("two\nlines") == "\"two\nlines\""
 }

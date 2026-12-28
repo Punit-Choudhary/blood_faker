@@ -23,26 +23,27 @@ test "golden: seed 42 always makes these dates" {
 }
 
 test "a birthday range covers exactly the days that give those ages" {
-    // Leap days and ordinary days, on both sides of 29 February.
+    // Leap days and ordinary days. Someone aged 20 on 2024-02-29 can be born on a leap day too.
     for text in ["2024-02-29", "2023-02-28", "2023-03-01", "2024-03-01", "2025-01-01", "2024-12-31"] {
-        let on = std.time.parse_date(text)?
-        let seen: Set<i64> = []
-        let t = blood_faker.seeded(1)
-        for _ in 0..6000 {
-            let born = blood_faker.date.birthday(mut t, on, 18, 19)
-            assert age(born, on) == 18 || age(born, on) == 19
-            seen.insert(std.time.days_from_civil(born))
+        for min in [18u8, 20] {
+            let on = std.time.parse_date(text)?
+            let first = std.i64.MAX
+            let last = std.i64.MIN
+            let seen: Set<i64> = []
+            // Replaying each choice in turn walks the whole range. Choices past its end count as 0.
+            for choice in 0..800 {
+                let t = std.Tape.replaying([choice])
+                let born = blood_faker.date.birthday(mut t, on, min, min + 1)
+                assert age(born, on) == min.to_i64() || age(born, on) == min.to_i64() + 1
+                let day = std.time.days_from_civil(born)
+                first = std.num.min(first, day)
+                last = std.num.max(last, day)
+                seen.insert(day)
+            }
+            assert seen.len().to_i64() == last - first + 1
+            assert age(std.time.civil_from_days(first - 1), on) == min.to_i64() + 2
+            assert age(std.time.civil_from_days(last + 1), on) == min.to_i64() - 1
         }
-        // Every day of the range turned up, and the days just outside it have other ages.
-        let first = std.i64.MAX
-        let last = std.i64.MIN
-        for d in seen.items_view() {
-            first = std.num.min(first, d)
-            last = std.num.max(last, d)
-        }
-        assert seen.len().to_i64() == last - first + 1
-        assert age(std.time.civil_from_days(first - 1), on) == 20
-        assert age(std.time.civil_from_days(last + 1), on) == 17
     }
 }
 

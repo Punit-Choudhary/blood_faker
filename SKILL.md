@@ -44,4 +44,4 @@ let tags = blood_faker.helpers.list(mut t, 1, 3) { mut t => blood_faker.lorem.wo
 
 ## Working on this repository
 
-Run `scripts/verify.sh`. If a golden test in `blood_faker_tests.blood` fails, saved seeds have changed meaning: treat that as a breaking change. New word lists must be original or public domain, and contact details must stay in reserved ranges.
+Run `scripts/verify.sh`. If a test named `golden: ...` fails, saved seeds have changed meaning: treat that as a breaking change. New word lists must be original or public domain, and contact details must stay in reserved ranges.

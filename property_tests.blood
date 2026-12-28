@@ -148,12 +148,14 @@ test "text has the requested shape" (seed: u64, mut t: std.Tape) {
 
 test "different indexes never share an email, whatever the names" (seed: u64, mut t: std.Tape) {
     let a = t.draw<u64>()
-    let b = t.draw<u64>()
-    t.assume(a != b)
+    let b = a.wrapping_add(t.uint_span(1, std.u64.MAX))
     let one = blood_faker.internet.unique_username(t.utf8(40), t.ascii(40), a)
     let two = blood_faker.internet.unique_username(t.utf8(40), t.ascii(40), b)
     assert one != two
     assert only(one, ".") && one.len() <= 64
+    let first = t.utf8(40)
+    let last = t.ascii(40)
+    assert blood_faker.internet.unique_email(mut t, first, last, a) != blood_faker.internet.unique_email(mut t, first, last, b)
     let who = blood_faker.person.unique(mut t, a)
     assert reserved_mail(who.email) && who.email.contains(".$a@")
 }
