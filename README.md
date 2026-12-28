@@ -7,7 +7,7 @@ Realistic, repeatable test data for [Blood](https://github.com/anomalyco/blood):
 - **Can't reach anyone.** Email, domain, IP and phone values come from ranges reserved for examples.
 - **No dependencies** beyond Blood's standard library.
 
-Version 0.1.0, written for and tested with Blood 0.0.25 on macOS arm64. Blood is pre-alpha, so other versions may not compile it.
+Version 0.1.0, written for and tested with Blood 0.0.25 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
 
 ## Install
 
