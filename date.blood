@@ -18,7 +18,7 @@ pub fn timestamp(mut t: std.Tape, lo: std.time.Timestamp, hi: std.time.Timestamp
 
 /// The birth date of someone who is `min_age` to `max_age` whole years old on the day `on`.
 /// Someone born on 29 February turns a year older on 1 March when there is no 29 February.
-/// Shrinks toward the oldest.
+/// Shrinks toward the oldest. Traps when a birth year is outside the `i32` years of `std.time.Date`.
 pub fn birthday(mut t: std.Tape, on: std.time.Date, min_age: u8, max_age: u8) -> std.time.Date requires min_age <= max_age {
     let too_old = std.time.add_months(on, -12 * (max_age.to_i64() + 1))
     between(mut t, std.time.add_days(too_old, 1), std.time.add_months(on, -12 * min_age.to_i64()))

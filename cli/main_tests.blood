@@ -34,15 +34,37 @@ test "a full disk is an error, not silence" {
     }
 }
 
-test "csv has a header, one line for each record and the same data as jsonl" {
+/// The leaf values of a JSON document as text, in order.
+priv fn leaves(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let out: Vec<str> = []
+    match c.kind()? {
+        .Object => {
+            let rest = c
+            while rest.next_field()? is .Some(f) {
+                for x in leaves(f.value)? { out.push(x.clone()) }
+            }
+        }
+        .Str => out.push(c.as_str()?),
+        _ => out.push("${c.as_u64()?}"),
+    }
+    out
+}
+
+test "csv has a header and the same values as jsonl for every kind" {
+    for kind in ["person", "address", "company", "money", "lorem"] {
+        let o = cli.parse<Options>(["-s", "9", "-f", "csv", kind.clone()])?
+        for i in 0..20 {
+            let json = std.bytes.of_str(line(o, i))
+            let values = leaves(std.json.Cursor.new(json))?
+            assert csv_line(o, i) == std.text.join(values.map { v => quoted(v) }, ",")
+            assert csv_header(o).split(",").len() == values.len()
+        }
+    }
     provide { std.sys.Stdio.Capture } {
-        run(cli.parse<Options>(["-s", "9", "-n", "2", "-f", "csv", "person"])?)?
+        run(cli.parse<Options>(["-n", "2", "-f", "csv", "person"])?)?
         let lines = std.sys.Stdio.Capture.stdout_text()?.lines()
         assert lines.len() == 3
         assert lines[0] == "first_name,last_name,email,phone"
-        let t = blood_faker.row(9, 1)
-        let who = blood_faker.person.unique(mut t, 1)
-        assert lines[2] == "${who.first_name},${who.last_name},${who.email},${who.phone}"
     }
 }
 

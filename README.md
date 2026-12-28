@@ -4,7 +4,7 @@ Realistic, repeatable test data for [Blood](https://github.com/anomalyco/blood):
 
 - **Same seed, same data.** There is no global state, clock or system randomness (`caps: []`).
 - **Works in property tests.** Generators draw from `std.Tape`, the choice stream behind `blood test`, so failing cases shrink and replay.
-- **Safe contact details.** Email, domain, IP and phone values come from ranges reserved for examples, so they can't reach anyone.
+- **Safe contact details.** Email, domain, IP and phone values come from ranges reserved for examples, so they belong to nobody.
 - **No dependencies** beyond Blood's standard library.
 
 Version 0.2.0, written for and tested with Blood 0.0.25 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
@@ -136,7 +136,7 @@ CSV lines end in `\n`, and values are plain text. A spreadsheet may read a phone
 - **ASCII only.** There are 200 first names and 200 last names, with no locales. Names aren't matched to a country.
 - **Addresses only look right.** The city, state, postcode format and country belong together, for 76 cities in 19 countries. The full postcode may not exist, and streets are English everywhere. An address can match a real one by chance, so don't post anything to it.
 - **Phone numbers repeat.** There are only 600, all North American.
-- **Not checked against real names.** An invented city, company or person can match a real one by chance.
+- **Not checked against real names.** An invented company or person can match a real one by chance.
 - **Card numbers** start with `9999`, which no card network uses. They pass a Luhn check, but a validator that knows card brands should refuse them.
 - **Not for secrets.** UUIDs and account numbers are predictable.
 - **Seeds aren't stable forever.** Golden tests guard the output within 0.2.x on Blood 0.0.25. Most seeds make different data in 0.2.0 than in 0.1.0. A change to `std.rand` or to a word list can change it.

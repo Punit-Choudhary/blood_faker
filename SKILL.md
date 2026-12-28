@@ -15,7 +15,7 @@ blood pkg add <git-url> --tag v0.2.0
 
 ## Rules
 
-1. Every generator takes `mut t: std.Tape`. There is no `Faker` object and no global seed.
+1. Every random generator takes `mut t: std.Tape`. There is no `Faker` object and no global seed.
 2. **Fixtures:** `let t = blood_faker.row(seed, i)` for record `i`. Use `blood_faker.seeded(seed)` for a few loose values.
 3. **Property tests:** use the tape the test gets, never `blood_faker.seeded`, or failures can't shrink:
    `test "name" (seed: u64, mut t: std.Tape) { ... }`

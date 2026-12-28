@@ -1,7 +1,7 @@
 /// Internet names and addresses, all from ranges reserved for documentation and examples.
 namespace blood_faker.internet
 
-/// Reserved by RFC 2606: mail sent here reaches nobody.
+/// Reserved for examples by RFC 2606, so no person has an address here.
 priv const MAIL_DOMAINS: [str; 3] = ["example.com", "example.org", "example.net"]
 
 priv const HOST_WORDS: [str; 24] = [

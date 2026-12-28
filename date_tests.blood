@@ -46,7 +46,7 @@ test "a birthday range covers exactly the days that give those ages" {
     }
 }
 
-test "dates stay in range and reach both ends" (seed: u64, mut t: std.Tape) {
+test "dates and ages stay in range" (seed: u64, mut t: std.Tape) {
     let a = any_date(mut t)
     let b = any_date(mut t)
     let lo = if a <= b { a } else { b }
@@ -58,6 +58,16 @@ test "dates stay in range and reach both ends" (seed: u64, mut t: std.Tape) {
     let max = min + t.pick(50).to_u8()
     let years = age(blood_faker.date.birthday(mut t, hi, min, max), hi)
     assert years >= min.to_i64() && years <= max.to_i64()
+}
+
+test "between reaches both ends of a range" {
+    let t = blood_faker.seeded(5)
+    let lo = std.time.parse_date("2024-02-28")?
+    let hi = std.time.parse_date("2024-03-01")?
+    let seen: Set<str> = []
+    for _ in 0..100 { seen.insert(std.time.format_date(blood_faker.date.between(mut t, lo, hi))) }
+    assert seen.len() == 3
+    assert seen.contains("2024-02-28") && seen.contains("2024-02-29") && seen.contains("2024-03-01")
 }
 
 test "timestamps stay in any range" (seed: u64, mut t: std.Tape) {
