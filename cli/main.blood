@@ -11,7 +11,7 @@ pub enum Format { Jsonl, Csv }
 
 /// Print synthetic records as JSON Lines or CSV. The same options always print the same lines.
 @derive(cli.Command, Copy)
-@cli.Command(name: "faker", version: "0.2.0")
+@cli.Command(name: "faker", version: "0.2.1")
 pub struct Options {
     @cli.Command(short: "s", help: "Dataset seed", default: "0")
     seed: u64,

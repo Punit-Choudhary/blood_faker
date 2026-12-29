@@ -7,20 +7,20 @@ Realistic, repeatable test data for [Blood](https://github.com/anomalyco/blood):
 - **Safe contact details.** Email, domain, IP and phone values come from ranges reserved for examples, so they belong to nobody.
 - **No dependencies** beyond Blood's standard library.
 
-Version 0.2.0, written for and tested with Blood 0.0.26 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
+Version 0.2.1, written for and tested with Blood 0.0.26 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
 
 ## Install
 
 In a Blood project, run:
 
 ```sh
-blood pkg add github:Punit-Choudhary/blood_faker@v0.2.0
+blood pkg add github:Punit-Choudhary/blood_faker@v0.2.1
 ```
 
 Any Git URL works too, including a local one. If the repository has another name, add `--name blood_faker`:
 
 ```sh
-blood pkg add file:///path/to/blood_faker --tag v0.2.0
+blood pkg add file:///path/to/blood_faker --tag v0.2.1
 ```
 
 ## Use a seed

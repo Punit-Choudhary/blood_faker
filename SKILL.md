@@ -5,12 +5,12 @@ description: Generate deterministic fake test data (people, emails, addresses, c
 
 # blood_faker
 
-Package `blood_faker` 0.2.0, tested with Blood 0.0.26. For exact signatures, run `blood map --sig 'blood_faker.*'`; don't guess names.
+Package `blood_faker` 0.2.1, tested with Blood 0.0.26. For exact signatures, run `blood map --sig 'blood_faker.*'`; don't guess names.
 
-Install from a Git URL that has a `v0.2.0` tag. Add `--name blood_faker` if the repository isn't called `blood_faker`:
+Install from a Git URL that has a `v0.2.1` tag. Add `--name blood_faker` if the repository isn't called `blood_faker`:
 
 ```sh
-blood pkg add <git-url> --tag v0.2.0
+blood pkg add <git-url> --tag v0.2.1
 ```
 
 ## Rules

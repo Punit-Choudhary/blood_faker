@@ -37,11 +37,11 @@ cd "$tmp/blood_faker"
 git init -q
 git add -A
 git -c user.name=verify -c user.email=verify@example.com -c commit.gpgsign=false commit -qm snapshot
-git -c tag.gpgsign=false tag v0.2.0
+git -c tag.gpgsign=false tag v0.2.1
 cd "$tmp"
 blood new app
 cd app
-blood pkg add "file://$tmp/blood_faker" --tag v0.2.0
+blood pkg add "file://$tmp/blood_faker" --tag v0.2.1
 awk '/^```rust$/ { on = 1; next } /^```$/ { on = 0 } on' "$root/README.md" > main.blood
 blood check
 blood test
