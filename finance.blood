@@ -1,4 +1,4 @@
-/// Money and account data that passes format checks but belongs to nobody.
+/// Made-up money, account numbers and card numbers. An account number can match a real one by chance.
 namespace blood_faker.finance
 
 /// An ISO 4217 currency and how many decimal places it uses.
@@ -44,7 +44,7 @@ pub fn Money.text(m: Money) -> str {
     "${digits[0..point]}.${digits[point..]} ${m.currency.code}"
 }
 
-/// Ten digits.
+/// Ten random digits, which can match a real account by chance.
 pub fn account_number(mut t: std.Tape) -> str { blood_faker.number.digits(mut t, 10) }
 
 /// A 16-digit number with a valid Luhn check digit. It starts with `9999`, which no card network
