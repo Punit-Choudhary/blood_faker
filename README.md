@@ -25,6 +25,8 @@ blood pkg add file:///path/to/blood_faker --tag v0.2.0
 
 ## Use a seed
 
+This is a whole `main.blood` for a project named `app`. In another project, change `app` on the first line to your package's name:
+
 ```rust
 namespace app
 
@@ -97,7 +99,7 @@ test "initials are two letters" (seed: u64, mut t: std.Tape) {
 
 `blood test` tries 8 seeds, `--seeds 0:500` tries more, and `--fuzz 2000` searches for new paths. When a case fails, Blood shrinks it and prints a `--replay` command. Choice 0 is always the simplest, so values shrink toward the first entry in each list (`Ana Abara`, `ana.abara@example.com`).
 
-Write checks as `assert got == want` where you can: a failure then prints both values. In 0.0.25, `blood test` doesn't print notes made with `t.show(...)`.
+Write checks as `assert got == want` where you can: when the values are text, numbers or `bool`, a failure prints both. Blood 0.0.25 prints neither for structs such as `Person`, so compare one field, or compare `std.text.show(got)` with `std.text.show(want)`. It also doesn't print notes made with `t.show(...)`.
 
 ## Generators
 
@@ -119,7 +121,14 @@ The types also derive `std.Json`, `Eq` and `Show`. For exact signatures, run `bl
 
 ## Command line
 
-The `cli` package prints JSON Lines, or CSV with `--format csv`:
+The `cli` package prints JSON Lines, or CSV with `--format csv`. Installing the library doesn't add it, so clone this repository first:
+
+```sh
+git clone https://github.com/Punit-Choudhary/blood_faker
+cd blood_faker
+```
+
+Then run it from there:
 
 ```console
 $ blood run blood_faker.cli.main -- --seed 42 --count 2 person
@@ -138,6 +147,7 @@ CSV lines end in `\n`, and values are plain text. A spreadsheet may read a phone
 - **Phone numbers repeat.** There are only 600, all North American.
 - **Not checked against real names.** An invented company or person can match a real one by chance.
 - **Card numbers** start with `9999`, which no card network uses. They pass a Luhn check, but a validator that knows card brands should refuse them.
+- **Account numbers** are ten random digits, so one can match a real account by chance.
 - **Not for secrets.** UUIDs and account numbers are predictable.
 - **Seeds aren't stable forever.** Golden tests guard the output within 0.2.x on Blood 0.0.25. Most seeds make different data in 0.2.0 than in 0.1.0. A change to `std.rand` or to a word list can change it.
 - Bad arguments trap: an empty list for `one_of`, all-zero weights, `lo > hi`, `min_age > max_age`, or a float range wider than an `f64`.

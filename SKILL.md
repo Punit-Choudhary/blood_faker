@@ -39,7 +39,7 @@ let tags = blood_faker.helpers.list(mut t, 1, 3) { mut t => blood_faker.lorem.wo
 - `money(lo, hi)` counts minor units (cents). Print with `m.text()`.
 - `lo > hi`, an empty `one_of` list and all-zero weights trap.
 - Tests that take a `std.Tape` run only in Blood's VM. `--engine native` refuses them.
-- `t.show(...)` notes aren't printed by `blood test` in 0.0.25. Use `assert got == want`.
+- `t.show(...)` notes aren't printed by `blood test` in 0.0.25. Use `assert got == want`: a failure prints both values for `str`, numbers and `bool`, but neither for structs such as `Person`. For those, compare a field or `std.text.show(...)` of each side.
 - Never use these values as secrets.
 
 ## Working on this repository
