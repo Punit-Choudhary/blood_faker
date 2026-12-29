@@ -7,7 +7,7 @@ Realistic, repeatable test data for [Blood](https://github.com/anomalyco/blood):
 - **Safe contact details.** Email, domain, IP and phone values come from ranges reserved for examples, so they belong to nobody.
 - **No dependencies** beyond Blood's standard library.
 
-Version 0.2.0, written for and tested with Blood 0.0.25 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
+Version 0.2.0, written for and tested with Blood 0.0.26 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
 
 ## Install
 
@@ -99,7 +99,7 @@ test "initials are two letters" (seed: u64, mut t: std.Tape) {
 
 `blood test` tries 8 seeds, `--seeds 0:500` tries more, and `--fuzz 2000` searches for new paths. When a case fails, Blood shrinks it and prints a `--replay` command. Choice 0 is always the simplest, so values shrink toward the first entry in each list (`Ana Abara`, `ana.abara@example.com`).
 
-Write checks as `assert got == want` where you can: when the values are text, numbers or `bool`, a failure prints both. Blood 0.0.25 prints neither for structs such as `Person`, so compare one field, or compare `std.text.show(got)` with `std.text.show(want)`. It also doesn't print notes made with `t.show(...)`.
+Write checks as `assert got == want` where you can: when the values are text, numbers or `bool`, a failure prints both. Blood 0.0.26 prints neither for structs such as `Person`, so compare one field, or compare `std.text.show(got)` with `std.text.show(want)`. It also doesn't print notes made with `t.show(...)`.
 
 ## Generators
 
@@ -149,7 +149,7 @@ CSV lines end in `\n`, and values are plain text. A spreadsheet may read a phone
 - **Card numbers** start with `9999`, which no card network uses. They pass a Luhn check, but a validator that knows card brands should refuse them.
 - **Account numbers** are ten random digits, so one can match a real account by chance.
 - **Not for secrets.** UUIDs and account numbers are predictable.
-- **Seeds aren't stable forever.** Golden tests guard the output within 0.2.x on Blood 0.0.25. Most seeds make different data in 0.2.0 than in 0.1.0. A change to `std.rand` or to a word list can change it.
+- **Seeds aren't stable forever.** Golden tests guard the output within 0.2.x on Blood 0.0.26. Most seeds make different data in 0.2.0 than in 0.1.0. A change to `std.rand` or to a word list can change it.
 - Bad arguments trap: an empty list for `one_of`, all-zero weights, `lo > hi`, `min_age > max_age`, or a float range wider than an `f64`.
 
 ## Data sources
@@ -166,7 +166,7 @@ The word lists were written for this project. City, state and postcode data is g
 
 ## Develop
 
-`workspace.blood` pins Blood 0.0.25. Run everything, including an install into a new project outside this workspace, with:
+`workspace.blood` pins Blood 0.0.26. Run everything, including an install into a new project outside this workspace, with:
 
 ```sh
 scripts/verify.sh
