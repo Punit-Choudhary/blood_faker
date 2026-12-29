@@ -77,7 +77,7 @@ test "csv headers name every column" {
         ("lorem", "text"),
     ]
     for (kind, want) in cases {
-        assert csv_header(cli.parse<Options>([kind.clone()])?) == want
+        assert csv_header(cli.parse<Options>(["-f", "csv", kind.clone()])?) == want
     }
 }
 
