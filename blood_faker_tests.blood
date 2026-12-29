@@ -60,6 +60,19 @@ test "the all-zero tape draws the first and simplest values" {
     assert xs == [3, 1, 2]
 }
 
+test "shuffle turns each choice of swaps into its own order" {
+    let seen: Set<str> = []
+    for a in 0..3 {
+        for b in 0..2 {
+            let t = std.Tape.replaying([a, b])
+            let xs: Vec<u64> = [1, 2, 3]
+            blood_faker.helpers.shuffle(mut t, mut xs)
+            seen.insert(std.text.show(xs))
+        }
+    }
+    assert seen.len() == 6
+}
+
 test "one_of reaches every element" {
     let t = blood_faker.seeded(3)
     let seen: Set<u64> = []

@@ -68,6 +68,19 @@ test "csv has a header and the same values as jsonl for every kind" {
     }
 }
 
+test "csv headers name every column" {
+    let cases: Vec<(str, str)> = [
+        ("person", "first_name,last_name,email,phone"),
+        ("address", "street,city,state,postcode,country_name,country_code"),
+        ("company", "name,industry,domain,tagline"),
+        ("money", "minor,currency_code,currency_decimals"),
+        ("lorem", "text"),
+    ]
+    for (kind, want) in cases {
+        assert csv_header(cli.parse<Options>([kind.clone()])?) == want
+    }
+}
+
 test "csv quotes only the fields that need it" {
     assert quoted("plain text") == "plain text"
     assert quoted("a,b") == "\"a,b\""
