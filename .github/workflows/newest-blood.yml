@@ -1,0 +1,36 @@
+# Tries each new Blood release before this repository moves to it. A failure means the next upgrade
+# needs work, not that the current commit is broken. It is separate from ci.yml because GitHub
+# disables scheduled workflows after 60 days without activity.
+name: newest-blood
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find a release newer than the pinned one
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view -R anomalyco/blood --json tagName -q .tagName)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::unexpected release tag '$tag'"; exit 1; }
+          if grep -qF "toolchain: \"${tag#v}\"" workspace.blood; then
+            echo "::notice::Blood ${tag#v} is already pinned, so there is nothing to try."
+          else
+            echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          fi
+      # A version given here is used instead of the one pinned in workspace.blood.
+      - if: steps.newest.outputs.version
+        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+        with:
+          version: ${{ steps.newest.outputs.version }}
+          cache: "false"
+      - if: steps.newest.outputs.version
+        run: scripts/verify.sh
