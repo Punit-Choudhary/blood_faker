@@ -1,5 +1,7 @@
 # blood_faker
 
+[![BloodPkg](https://bloodpkg.org/badge/punit-choudhary/blood_faker.svg)](https://bloodpkg.org/pkg/punit-choudhary/blood_faker/)
+
 Realistic, repeatable test data for [Blood](https://github.com/anomalyco/blood): people, internet names, addresses, companies, dates, text, numbers and money.
 
 - **Same seed, same data.** There is no global state, clock or system randomness (`caps: []`).
