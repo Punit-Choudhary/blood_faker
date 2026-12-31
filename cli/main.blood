@@ -1,13 +1,13 @@
-/// The `faker` command: synthetic records as JSON Lines or CSV.
+/// The `faker` command: synthetic records as JSON Lines, CSV or SQL.
 namespace blood_faker.cli
 
 /// What each line holds.
 @derive(cli.Value, Copy)
-pub enum Kind { Person, Address, Company, Money, Lorem, Date }
+pub enum Kind { Person, Address, Company, Money, Lorem, Date, Timestamp, Uuid, Email, Url, Ipv4 }
 
 /// How records are printed.
 @derive(cli.Value, Copy)
-pub enum Format { Jsonl, Csv }
+pub enum Format { Jsonl, Csv, Sql }
 
 /// A date given as an option, written `YYYY-MM-DD`.
 @derive(Copy)
@@ -24,9 +24,9 @@ impl cli.Value for Day {
     fn choices() -> Vec<str> { [] }
 }
 
-/// Print synthetic records as JSON Lines or CSV. The same options always print the same lines.
-@derive(cli.Command, Copy)
-@cli.Command(name: "faker", version: "0.2.1")
+/// Print synthetic records as JSON Lines, CSV or SQL. The same options always print the same lines.
+@derive(cli.Command)
+@cli.Command(name: "faker", version: "0.3.0")
 pub struct Options {
     @cli.Command(short: "s", help: "Dataset seed", default: "0")
     seed: u64,
@@ -34,70 +34,184 @@ pub struct Options {
     count: u64,
     @cli.Command(help: "Record number to start from", default: "0")
     start: u64,
-    @cli.Command(short: "f", help: "jsonl, or csv with a header line", default: "jsonl")
+    @cli.Command(short: "f", help: "jsonl, csv with a header line, or sql INSERTs for Postgres and SQLite", default: "jsonl")
     format: Format,
-    @cli.Command(value_name: "DATE", help: "First day the date kind can print", default: "2020-01-01")
-    from: Day,
-    @cli.Command(value_name: "DATE", help: "Last day the date kind can print", default: "2024-12-31")
-    to: Day,
-    @cli.Command(positional: true, help: "person, address, company, money, lorem or date")
-    kind: Kind,
+    @cli.Command(help: "Table the sql format inserts into")
+    table: Option<str>,
+    @cli.Command(value_name: "NAME=TYPE", delimiter: ",", help: "Your own columns instead of a kind, such as id,email,qty=int:1..5")
+    fields: Vec<Field>,
+    @cli.Command(value_name: "NAME=SEED:COUNT", help: "A table the fields can point to, as in customer.id")
+    parent: Vec<Parent>,
+    @cli.Command(value_name: "DATE", help: "First day for dates and timestamps [default: 2020-01-01]")
+    from: Option<Day>,
+    @cli.Command(value_name: "DATE", help: "Last day for dates and timestamps [default: 2024-12-31]")
+    to: Option<Day>,
+    @cli.Command(positional: true, help: "What to print, unless --fields is given")
+    kind: Option<Kind>,
 }
 
-/// The options in `args`. A `--from` after `--to` is a usage error, whatever the kind.
+/// The first and last day `o` allows.
+pub fn days(o: Options) -> (std.time.Date, std.time.Date) {
+    let from = o.from ?? Day { date: std.time.Date { year: 2020, month: std.time.Month(1), day: std.time.Day(1) } }
+    let to = o.to ?? Day { date: std.time.Date { year: 2024, month: std.time.Month(12), day: std.time.Day(31) } }
+    (from.date, to.date)
+}
+
+/// The options in `args`, with every rule that joins two of them checked.
 pub fn parse(args: Vec<str>) -> Options fails { cli.Usage } {
     let o = cli.parse<Options>(args)?
-    if o.from.date > o.to.date {
-        let from = std.time.format_date(o.from.date)
-        fail cli.refuse("error: --from $from is after --to ${std.time.format_date(o.to.date)}")
-    }
+    if o.kind.is_some() == (o.fields.len() > 0) { fail cli.refuse("error: give either a kind or --fields") }
+    check_fields(o)?
+    check_days(o)?
+    check_sql(o)?
     o
 }
 
-/// A day from `o.from` to `o.to`, as text.
-priv fn day(mut t: std.Tape, o: Options) -> str {
-    std.time.format_date(blood_faker.date.between(mut t, o.from.date, o.to.date))
+priv fn check_fields(o: Options) fails { cli.Usage } {
+    // SQLite doesn't tell `id` from `ID`.
+    let names: Set<str> = []
+    for f in o.fields {
+        if !names.insert(std.text.lower(f.name)) { fail cli.refuse("error: two fields are named ${f.name}") }
+    }
+    let used: Set<str> = []
+    for f in o.fields {
+        if f.source is .Of(name, _) {
+            if !(o.parent.any { p => p.name == name }) { fail cli.refuse("error: no --parent is named $name") }
+            used.insert(name.clone())
+        }
+    }
+    let parents: Set<str> = []
+    for p in o.parent {
+        if !parents.insert(p.name.clone()) { fail cli.refuse("error: two parents are named ${p.name}") }
+        if !used.contains(p.name) { fail cli.refuse("error: no field uses the parent ${p.name}") }
+    }
+}
+
+priv fn check_days(o: Options) fails { cli.Usage } {
+    let dated = o.kind is .Some(.Date)
+    let timed = o.kind is .Some(.Timestamp)
+    for f in o.fields {
+        if f.source is .Date(.None) { dated = true }
+        if f.source is .Timestamp(.None) { timed = true }
+    }
+    if !dated && !timed && (o.from.is_some() || o.to.is_some()) {
+        fail cli.refuse("error: --from and --to only work with date and timestamp, without a range of their own")
+    }
+    let range = days(o)
+    if range.0 > range.1 {
+        fail cli.refuse("error: --from ${std.time.format_date(range.0)} is after --to ${std.time.format_date(range.1)}")
+    }
+    if timed && !fits_timestamp(range) {
+        fail cli.refuse("error: timestamp needs days from 1677-09-22 to 2262-04-10")
+    }
+}
+
+priv fn check_sql(o: Options) fails { cli.Usage } {
+    if !(o.format is .Sql) {
+        if o.table.is_some() { fail cli.refuse("error: --table needs --format sql") }
+        return
+    }
+    let table = o.table ?? ""
+    let names = table.split(".")
+    if names.len() > 2 || !(names.all { n => plain_name(n) }) {
+        fail cli.refuse("error: --format sql needs --table NAME or SCHEMA.NAME, in ASCII letters, digits and _")
+    }
+    let max = std.i64.MAX.to_u64()
+    if o.start > max || o.count > max - o.start {
+        fail cli.refuse("error: --start and --count go past the largest SQL integer")
+    }
+    for p in o.parent {
+        if p.count > max { fail cli.refuse("error: the parent ${p.name} goes past the largest SQL integer") }
+    }
+}
+
+/// A day in `range`, as text.
+pub fn day(mut t: std.Tape, range: (std.time.Date, std.time.Date)) -> str {
+    std.time.format_date(blood_faker.date.between(mut t, range.0, range.1))
+}
+
+/// A second in the days of `range`, as RFC 3339 text in UTC.
+pub fn moment(mut t: std.Tape, range: (std.time.Date, std.time.Date)) -> str {
+    let first = std.time.days_from_civil(range.0) * 86_400
+    let last = std.time.days_from_civil(range.1) * 86_400 + 86_399
+    let at = blood_faker.date.timestamp(
+        mut t,
+        std.time.Timestamp { ns: first * 1_000_000_000 },
+        std.time.Timestamp { ns: last * 1_000_000_000 },
+    )
+    std.time.format_rfc3339(at)
 }
 
 /// Record `index` of the dataset, as one line of JSON.
 pub fn line(o: Options, index: u64) -> str {
     let t = blood_faker.row(o.seed, index)
     match o.kind {
-        .Person => std.json.encode(blood_faker.person.unique(mut t, index)),
-        .Address => std.json.encode(t.draw<blood_faker.address.Address>()),
-        .Company => std.json.encode(t.draw<blood_faker.company.Company>()),
-        .Money => std.json.encode(t.draw<blood_faker.finance.Money>()),
-        .Lorem => std.json.encode(blood_faker.lorem.sentence(mut t)),
-        .Date => std.json.encode(day(mut t, o)),
+        .Some(.Person) => std.json.encode(blood_faker.person.unique(mut t, index)),
+        .Some(.Address) => std.json.encode(t.draw<blood_faker.address.Address>()),
+        .Some(.Company) => std.json.encode(t.draw<blood_faker.company.Company>()),
+        .Some(.Money) => std.json.encode(t.draw<blood_faker.finance.Money>()),
+        // The other kinds have one value, printed without its name.
+        .Some(_) => json(columns(o, index)[0].1),
+        .None => "{${std.text.join(columns(o, index).map { c => "\"${c.0}\":${json(c.1)}" }, ",")}}",
     }
 }
 
-/// The columns of record `index`, each with its value as text.
-priv fn columns(o: Options, index: u64) -> Vec<(str, str)> {
+/// The columns of record `index`.
+priv fn columns(o: Options, index: u64) -> Vec<(str, Cell)> {
+    let .Some(kind) = o.kind else {
+        let range = days(o)
+        return o.fields.map { f => (f.name.clone(), cell(f, o.parent, o.seed, index, range)) }
+    }
     let t = blood_faker.row(o.seed, index)
-    match o.kind {
+    match kind {
         .Person => {
             let blood_faker.person.Person { first_name, last_name, email, phone } = blood_faker.person.unique(mut t, index)
-            [("first_name", first_name), ("last_name", last_name), ("email", email), ("phone", phone)]
+            [("first_name", .Text(first_name)), ("last_name", .Text(last_name)), ("email", .Text(email)), ("phone", .Text(phone))]
         }
         .Address => {
             let blood_faker.address.Address { street, city, state, postcode, country } = t.draw<blood_faker.address.Address>()
             [
-                ("street", street), ("city", city), ("state", state), ("postcode", postcode),
-                ("country_name", country.name), ("country_code", country.code),
+                ("street", .Text(street)), ("city", .Text(city)), ("state", .Text(state)), ("postcode", .Text(postcode)),
+                ("country_name", .Text(country.name)), ("country_code", .Text(country.code)),
             ]
         }
         .Company => {
             let blood_faker.company.Company { name, industry, domain, tagline } = t.draw<blood_faker.company.Company>()
-            [("name", name), ("industry", industry), ("domain", domain), ("tagline", tagline)]
+            [("name", .Text(name)), ("industry", .Text(industry)), ("domain", .Text(domain)), ("tagline", .Text(tagline))]
         }
         .Money => {
             let blood_faker.finance.Money { minor, currency } = t.draw<blood_faker.finance.Money>()
-            [("minor", "$minor"), ("currency_code", currency.code), ("currency_decimals", "${currency.decimals}")]
+            [("minor", .Uint(minor)), ("currency_code", .Text(currency.code)), ("currency_decimals", .Uint(currency.decimals.to_u64()))]
         }
-        .Lorem => [("text", blood_faker.lorem.sentence(mut t))],
-        .Date => [("date", day(mut t, o))],
+        .Lorem => [("text", .Text(blood_faker.lorem.sentence(mut t)))],
+        .Date => [("date", .Text(day(mut t, days(o))))],
+        .Timestamp => [("timestamp", .Text(moment(mut t, days(o))))],
+        .Uuid => [("uuid", .Text(blood_faker.helpers.uuid(mut t)))],
+        // The address the person kind gives this record, so it never repeats either.
+        .Email => [("email", .Text(blood_faker.person.unique(mut t, index).email.clone()))],
+        .Url => [("url", .Text(blood_faker.internet.url(mut t)))],
+        .Ipv4 => [("ipv4", .Text(blood_faker.internet.ipv4(mut t)))],
     }
+}
+
+/// `c` as JSON.
+priv fn json(c: Cell) -> str {
+    if c is .Text(s) { std.json.encode(s) } else { text(c) }
+}
+
+/// `c` as plain text.
+priv fn text(c: Cell) -> str {
+    match c {
+        .Text(s) => s.clone(),
+        .Uint(n) => "$n",
+        .Int(n) => "$n",
+        .Bool(b) => "$b",
+    }
+}
+
+/// `c` as an SQL literal.
+priv fn literal(c: Cell) -> str {
+    if c is .Text(s) { "'${s.replace("'", "''")}'" } else { text(c) }
 }
 
 /// `value` as one CSV field, quoted when RFC 4180 requires it.
@@ -110,26 +224,51 @@ priv fn quoted(value: str) -> str {
 
 /// Record `index` as one CSV line.
 pub fn csv_line(o: Options, index: u64) -> str {
-    std.text.join(columns(o, index).map { c => quoted(c.1) }, ",")
+    std.text.join(columns(o, index).map { c => quoted(text(c.1)) }, ",")
 }
 
-/// The CSV header for `o.kind`.
+/// The CSV header for `o`.
 pub fn csv_header(o: Options) -> str {
     std.text.join(columns(o, 0).map { c => c.0.clone() }, ",")
 }
 
-/// Writes `o.count` lines to standard output, after a header line for CSV. Record numbers wrap after the largest `u64`.
+/// Record `index` as the values of an SQL `INSERT`.
+pub fn sql_row(o: Options, index: u64) -> str {
+    "(${std.text.join(columns(o, index).map { c => literal(c.1) }, ", ")})"
+}
+
+/// The start of an SQL `INSERT`. Names are quoted, so Postgres keeps their case.
+pub fn sql_insert(o: Options) -> str {
+    let table = std.text.join((o.table ?? "").split(".").map { n => "\"$n\"" }, ".")
+    "INSERT INTO $table (${std.text.join(columns(o, 0).map { c => "\"${c.0}\"" }, ", ")}) VALUES"
+}
+
+/// Rows in one SQL `INSERT`.
+priv const BATCH: u64 = 500
+
+/// Writes `o.count` records to standard output: lines after a header for CSV, or one transaction for
+/// SQL, so a file that was cut short adds nothing. Record numbers wrap after the largest `u64`.
 pub fn run(o: Options) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let out = std.io.StdoutWriter.new()
-    if o.format is .Csv {
-        out.write_str(csv_header(o))?
-        out.write_byte('\n')?
+    match o.format {
+        .Jsonl => {}
+        .Csv => out.write_str("${csv_header(o)}\n")?,
+        .Sql => out.write_str("BEGIN;\n")?,
     }
     for i in 0..o.count {
         let index = o.start.wrapping_add(i)
-        out.write_str(match o.format { .Jsonl => line(o, index), .Csv => csv_line(o, index) })?
+        match o.format {
+            .Jsonl => out.write_str(line(o, index))?,
+            .Csv => out.write_str(csv_line(o, index))?,
+            .Sql => {
+                if i % BATCH == 0 { out.write_str("${sql_insert(o)}\n")? }
+                out.write_str(sql_row(o, index))?
+                out.write_str(if i % BATCH == BATCH - 1 || i == o.count - 1 { ";" } else { "," })?
+            }
+        }
         out.write_byte('\n')?
     }
+    if o.format is .Sql { out.write_str("COMMIT;\n")? }
     out.finish()?
 }
 

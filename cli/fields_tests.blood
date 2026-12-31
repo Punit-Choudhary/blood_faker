@@ -1,0 +1,136 @@
+namespace blood_faker.cli
+
+priv const USERS: str = "id,uuid,first_name,last_name,full_name,username,email,phone,street,city,state,postcode,country,country_code,company,industry,domain,tagline"
+priv const OTHER: str = "job_title,word,sentence,url,ipv4,ipv6,date,timestamp,bool,qty=int:-5..5,status=pick:new/paid"
+
+test "golden: every column type for seed 42" {
+    let own = parse(["-s", "42", "-f", "csv", "--fields", USERS.clone()])?
+    let other = parse(["-s", "42", "-f", "csv", "--fields", OTHER.clone()])?
+    assert csv_line(own, 0) == r#"0,d9e86738-77cd-4b99-8a52-911fd235b8ea,Bogdan,Joshi,Bogdan Joshi,bogdan.joshi.0,bogdan.joshi.0@example.net,+1-478-555-0113,15 Station Way,Munich,Bavaria,80349,Germany,DE,Kitehill Logistics Group,Construction,kitehill-logistics-group.example,Sort smarter kitchens"#
+    assert csv_line(own, 1) == r#"1,0a17a489-b79d-42ba-9669-cb947254bbb7,Juan,Ahmadi,Juan Ahmadi,juan.ahmadi.1,juan.ahmadi.1@example.net,+1-212-555-0120,286 Mill Road,Bern,Bern,3000,Switzerland,CH,Copperleaf Collective Group,Finance,copperleaf-collective-group.example,Grow faster kitchens"#
+    assert csv_line(other, 0) == r#"Assistant Support Specialist,mollit,Minim nostrud consectetur culpa sit eu enim.,https://acorn-fjord.example/enim/aute,203.0.113.252,2001:db8:2a92:8bf7:df0b:d17e:4e87:6a9,2022-09-30,2022-01-27T18:39:00Z,false,3,paid"#
+    assert csv_line(other, 1) == r#"Junior Accounts Analyst,ipsum,In duis et deserunt aute laboris.,https://cobalt-juniper.example/velit/nostrud,192.0.2.87,2001:db8:c079:cbc0:fa85:80a6:2748:7192,2020-05-31,2023-11-19T11:15:52Z,false,-2,paid"#
+}
+
+test "golden: an order and its customer" {
+    let o = parse(["-s", "7", "--parent", "customer=42:1000", "--fields", "id,customer.id,customer.email"])?
+    assert line(o, 0) == r#"{"id":0,"customer_id":873,"customer_email":"teresa.umar.873@example.org"}"#
+}
+
+test "a column keeps its values whatever stands beside it" {
+    let all = parse(["-s", "9", "--fields", "$USERS,$OTHER"])?
+    for i in 0..5 {
+        let whole = columns(all, i)
+        for j in 0..all.fields.len() {
+            // Last first, then alone.
+            let spec = "$USERS,$OTHER".split(",")[j].clone()
+            let two = columns(parse(["-s", "9", "--fields", "$spec,zz=word"])?, i)
+            let one = columns(parse(["-s", "9", "--fields", spec])?, i)
+            assert text(two[0].1) == text(whole[j].1)
+            assert text(one[0].1) == text(whole[j].1)
+        }
+    }
+}
+
+test "columns of the same type and different names differ" {
+    let o = parse(["--fields", "a=int:0..1000000,b=int:0..1000000"])?
+    let same: u64 = 0
+    for i in 0..100 {
+        let row = columns(o, i)
+        if text(row[0].1) == text(row[1].1) { same += 1 }
+    }
+    assert same < 3
+}
+
+test "children point to real rows of the parent table and reach them all" {
+    let customers = parse(["-s", "42", "-f", "csv", "--fields", USERS.clone()])?
+    let spec = std.text.join(USERS.split(",").map { c => "customer.$c" }, ",")
+    let orders = parse(["-s", "7", "-f", "csv", "--parent", "customer=42:20", "--fields", spec])?
+    let seen: Set<str> = []
+    for i in 0..300 {
+        let got = csv_line(orders, i)
+        let id = std.num.parse_u64(text(columns(orders, i)[0].1))?
+        assert id < 20
+        assert got == csv_line(customers, id)
+        seen.insert(got)
+    }
+    assert seen.len() == 20
+}
+
+test "json keeps numbers and booleans, and sql quotes text only" {
+    let o = parse(["-f", "sql", "--table", "app.T", "--fields", "id,n=int:-3..-3,yes=bool:100,no=bool:0,s=pick:d'Or"])?
+    assert line(o, 4) == r#"{"id":4,"n":-3,"yes":true,"no":false,"s":"d'Or"}"#
+    assert sql_row(o, 4) == "(4, -3, true, false, 'd''Or')"
+    assert sql_insert(o) == r#"INSERT INTO "app"."T" ("id", "n", "yes", "no", "s") VALUES"#
+}
+
+test "sql starts a new INSERT after 500 rows and stays valid at the edges" {
+    provide { std.sys.Stdio.Capture } {
+        for (count, inserts) in [("0", 0u64), ("1", 1), ("500", 1), ("501", 2)] {
+            std.sys.Stdio.Capture.clear_stdout()
+            run(parse(["-n", count.clone(), "-f", "sql", "--table", "t", "--fields", "id"])?)?
+            let lines = std.sys.Stdio.Capture.stdout_text()?.lines()
+            assert lines[0] == "BEGIN;" && lines[lines.len() - 1] == "COMMIT;"
+            assert lines.filter { l => l.starts_with("INSERT") }.len() == inserts
+            assert lines.filter { l => l.starts_with("(") && l.ends_with(";") }.len() == inserts
+        }
+    }
+}
+
+test "every kind works as sql" {
+    for kind in KINDS {
+        let o = parse(["-f", "sql", "--table", "t", kind.clone()])?
+        assert sql_row(o, 0).starts_with("(") && sql_insert(o).starts_with("INSERT INTO \"t\" (\"")
+    }
+}
+
+test "dates use their own range, or --from and --to" {
+    let o = parse(["--from", "2021-05-05", "--to", "2021-05-05", "--fields", "a=date,b=date:2022-06-06..2022-06-06,c=timestamp"])?
+    assert csv_line(o, 0).starts_with("2021-05-05,2022-06-06,2021-05-05T")
+}
+
+test "the widest int range works" {
+    let o = parse(["--fields", "n=int:-9223372036854775808..9223372036854775807"])?
+    for i in 0..50 { let _ = std.num.parse_i64(csv_line(o, i))? }
+}
+
+test "wrong fields, parents and tables are usage errors" {
+    let cases: Vec<(Vec<str>, str)> = [
+        ([], "either a kind or --fields"),
+        (["person", "--fields", "id"], "either a kind or --fields"),
+        (["--fields", "id,ID=id"], "two fields are named ID"),
+        (["--fields", "a=nope"], "expected id, uuid"),
+        (["--fields", "id,,email"], "expected id, uuid"),
+        (["--fields", "a-b=id"], "expected a column name"),
+        (["--fields", "a=int"], "int:1..100"),
+        (["--fields", "a=int:5..1"], "int:1..100"),
+        (["--fields", "a=int:1..99999999999999999999"], "int:1..100"),
+        (["--fields", "a=bool:101"], "bool:80"),
+        (["--fields", "a=pick:x//y"], "pick:new/paid/shipped"),
+        (["--fields", "a=date:2024-02-30..2024-03-01"], "expected a range of days"),
+        (["--fields", "a=timestamp:1677-09-21..2024-01-01"], "from 1677-09-22"),
+        (["--fields", "id", "--from", "2024-01-01"], "only work with date and timestamp"),
+        (["--fields", "a=date:2024-01-01..2024-01-02", "--from", "2024-01-01"], "without a range of their own"),
+        (["--fields", "customer.id"], "no --parent is named customer"),
+        (["--fields", "customer.word", "--parent", "customer=1:2"], "a parent's column"),
+        (["--fields", "id", "--parent", "customer=1:2"], "no field uses the parent customer"),
+        (["--fields", "a.id", "--parent", "a=1:2", "--parent", "a=2:2"], "two parents are named a"),
+        (["--fields", "a.id", "--parent", "a=1:0"], "NAME=SEED:COUNT"),
+        (["--fields", "id", "-f", "sql"], "needs --table"),
+        (["--fields", "id", "-f", "sql", "--table", "a;b"], "needs --table"),
+        (["--fields", "id", "--table", "t"], "--table needs --format sql"),
+        (["--fields", "id", "-f", "sql", "--table", "t", "-n", "2", "--start", "9223372036854775806"], "largest SQL integer"),
+    ]
+    for (args, want) in cases {
+        let code: u8 = 0
+        let message = ""
+        try { let _ = parse(args.clone())? } catch {
+            u => {
+                code = u.code
+                message = cli.show(u)
+            }
+        }
+        assert code == 2
+        assert message.contains(want)
+    }
+}

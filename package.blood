@@ -1,6 +1,6 @@
 /// `blood_faker`: deterministic synthetic test data drawn from `std.Tape`. Pure Blood, no host access.
 Package {
     name: "blood_faker"
-    version: "0.2.1"
+    version: "0.3.0"
     caps: []
 }

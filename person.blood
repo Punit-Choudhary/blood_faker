@@ -59,8 +59,18 @@ priv const LAST: [str; 200] = [
     "Traore", "Vasquez", "Visser", "Vogel", "Watanabe", "Zielinski",
 ]
 
-/// Real area codes. Every one of them keeps 555-0100 to 555-0199 for fiction.
-priv const AREA: [str; 6] = ["202", "212", "303", "415", "617", "808"]
+/// Real US area codes. Every one of them keeps 555-0100 to 555-0199 for fiction.
+priv const AREA: [str; 100] = [
+    "202", "212", "303", "415", "617", "808", "201", "203", "205", "206", "207", "208",
+    "209", "210", "213", "214", "215", "216", "217", "218", "219", "224", "225", "228",
+    "229", "231", "234", "239", "240", "248", "251", "252", "253", "254", "256", "260",
+    "262", "267", "269", "270", "276", "281", "301", "302", "304", "305", "307", "308",
+    "309", "310", "312", "313", "314", "315", "316", "317", "318", "319", "320", "321",
+    "323", "325", "330", "334", "336", "337", "339", "347", "351", "352", "360", "361",
+    "386", "401", "402", "404", "405", "406", "407", "408", "409", "410", "412", "413",
+    "414", "417", "419", "423", "424", "425", "432", "434", "435", "440", "443", "469",
+    "478", "479", "480", "484",
+]
 
 /// A given name in ASCII letters.
 pub fn first_name(mut t: std.Tape) -> str { blood_faker.helpers.one_of(mut t, FIRST) }
@@ -71,7 +81,7 @@ pub fn last_name(mut t: std.Tape) -> str { blood_faker.helpers.one_of(mut t, LAS
 /// A given name and a family name.
 pub fn full_name(mut t: std.Tape) -> str { "${first_name(mut t)} ${last_name(mut t)}" }
 
-/// A North American number in the 555-0100 to 555-0199 range, which is reserved for fiction.
+/// A US number in the 555-0100 to 555-0199 range, which is reserved for fiction. There are 10,000.
 pub fn phone(mut t: std.Tape) -> str {
     let area = blood_faker.helpers.one_of(mut t, AREA)
     "+1-$area-555-01${blood_faker.number.digits(mut t, 2)}"

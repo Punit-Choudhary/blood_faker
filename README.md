@@ -9,20 +9,20 @@ Realistic, repeatable test data for [Blood](https://github.com/anomalyco/blood):
 - **Safe contact details.** Email, domain, IP and phone values come from ranges reserved for examples, so they belong to nobody.
 - **No dependencies** beyond Blood's standard library.
 
-Version 0.2.1, written for and tested with Blood 0.0.28 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
+Version 0.3.0, written for and tested with Blood 0.0.28 on macOS arm64 and Linux x86-64. Blood is pre-alpha, so other versions may not compile it.
 
 ## Install
 
 In a Blood project, run:
 
 ```sh
-blood pkg add github:Punit-Choudhary/blood_faker@v0.2.1
+blood pkg add github:Punit-Choudhary/blood_faker@v0.3.0
 ```
 
 Any Git URL works too, including a local one. If the repository has another name, add `--name blood_faker`:
 
 ```sh
-blood pkg add file:///path/to/blood_faker --tag v0.2.1
+blood pkg add file:///path/to/blood_faker --tag v0.3.0
 ```
 
 ## Use a seed
@@ -123,7 +123,7 @@ The types also derive `std.Json`, `Eq` and `Show`. For exact signatures, run `bl
 
 ## Command line
 
-The `cli` package prints JSON Lines, or CSV with `--format csv`. Installing the library doesn't add it, so clone this repository first:
+The `cli` package prints JSON Lines, CSV with `--format csv`, or SQL with `--format sql`. Installing the library doesn't add it, so clone this repository first:
 
 ```sh
 git clone https://github.com/Punit-Choudhary/blood_faker
@@ -134,24 +134,67 @@ Then run it from there:
 
 ```console
 $ blood run blood_faker.cli.main -- --seed 42 --count 2 person
-{"first_name":"Bogdan","last_name":"Joshi","email":"bogdan.joshi.0@example.net","phone":"+1-303-555-0113"}
-{"first_name":"Juan","last_name":"Ahmadi","email":"juan.ahmadi.1@example.net","phone":"+1-415-555-0120"}
+{"first_name":"Bogdan","last_name":"Joshi","email":"bogdan.joshi.0@example.net","phone":"+1-478-555-0113"}
+{"first_name":"Juan","last_name":"Ahmadi","email":"juan.ahmadi.1@example.net","phone":"+1-212-555-0120"}
 ```
 
-Kinds are `person`, `address`, `company`, `money`, `lorem` and `date`. `--start N` begins at record N, and each `person` has a unique email. `date` prints days from `--from` to `--to`, both included. They default to `2020-01-01` and `2024-12-31`, and other kinds don't use them. To build a binary, run `blood build blood_faker.cli.main -o faker`.
+Kinds are `person`, `address`, `company`, `money`, `lorem`, `date`, `timestamp`, `uuid`, `email`, `url` and `ipv4`. `--start N` begins at record N.
+
+- Each `person` has a unique email, and `email` prints the same addresses alone.
+- `date` and `timestamp` stay in the days from `--from` to `--to`, both included. They default to `2020-01-01` and `2024-12-31`, and other kinds refuse them. Timestamps are whole seconds in UTC, on days from `1677-09-22` to `2262-04-10`.
+
+To build a binary, run `blood build blood_faker.cli.main -o faker`.
 
 CSV lines end in `\n`, and values are plain text. A spreadsheet may read a phone number as a formula or drop the first zero of a postcode, so import those columns as text.
+
+### Fill a database
+
+`--fields` makes your own columns instead of a kind. `--parent` links them to rows of another table:
+
+```sh
+blood build blood_faker.cli.main -o faker
+
+./faker -s 42 -n 1000 --format sql --table users \
+  --fields id,full_name,email,city,signup=date:2024-01-01..2024-12-31
+
+./faker -s 7 -n 5000 --format sql --table orders --parent customer=42:1000 \
+  --fields id,customer_id=customer.id,customer_email=customer.email,qty=int:1..5,status=pick:paid/shipped
+```
+
+Each order has the ID and email of one real row in `users`. Create the tables first, then pipe the output to `psql` or `sqlite3`.
+
+A field is `type`, `name=type` or `name=type:options`:
+
+| Type | Values |
+|---|---|
+| `id` | The record number, from 0 |
+| `uuid` | A UUID |
+| `first_name` `last_name` `full_name` `username` `email` `phone` | One person. `username` and `email` never repeat |
+| `street` `city` `state` `postcode` `country` `country_code` | One address |
+| `company` `industry` `domain` `tagline` | One company |
+| `date` `timestamp` | In `--from` to `--to`, or in their own range: `date:2024-01-01..2024-12-31` |
+| `int:1..100` | A whole number, both ends included |
+| `bool` `bool:80` | True half the time, or 80% of the time |
+| `pick:new/paid/shipped` | One of your choices |
+| `job_title` `word` `sentence` `url` `ipv4` `ipv6` | Text |
+
+- Adding, removing or moving a field doesn't change the others. Renaming a date, `int`, `bool`, `pick` or text field changes its values.
+- `--parent NAME=SEED:COUNT` describes a table made with that seed, from record 0, with at least that many rows. `NAME.TYPE` takes any type in the first five rows of the table above.
+- Give each table its own seed. With the same seed, record 5 of both tables is the same person.
+- SQL output is one transaction with 500 rows per `INSERT`. Names are quoted, so Postgres keeps their case.
+
+In Blood code, `blood_faker.column(seed, index, key)` gives a column its own stream, and `blood_faker.parent(seed, index, name, count)` picks the parent's record number.
 
 ## Limits
 
 - **ASCII only.** There are 200 first names and 200 last names, with no locales. Names aren't matched to a country.
 - **Addresses only look right.** The city, state, postcode format and country belong together, for 76 cities in 19 countries. The full postcode may not exist, and streets are English everywhere. An address can match a real one by chance, so don't post anything to it.
-- **Phone numbers repeat.** There are only 600, all North American.
+- **Phone numbers repeat.** There are only 10,000, all from the US. `ipv4` has 762 values, and `url` repeats too.
 - **Not checked against real names.** An invented company or person can match a real one by chance.
 - **Card numbers** start with `9999`, which no card network uses. They pass a Luhn check, but a validator that knows card brands should refuse them.
 - **Account numbers** are ten random digits, so one can match a real account by chance.
 - **Not for secrets.** UUIDs and account numbers are predictable.
-- **Seeds aren't stable forever.** Golden tests guard the output within 0.2.x on Blood 0.0.28. Most seeds make different data in 0.2.0 than in 0.1.0. A change to `std.rand` or to a word list can change it.
+- **Seeds aren't stable forever.** Golden tests guard the output within 0.3.x on Blood 0.0.28. Most seeds make different data in 0.2.0 than in 0.1.0. In 0.3.0 only phone numbers changed, in their area code. A change to `std.rand` or to a word list can change it.
 - Bad arguments trap: an empty list for `one_of`, all-zero weights, `lo > hi`, `min_age > max_age`, or a float range wider than an `f64`.
 
 ## Data sources

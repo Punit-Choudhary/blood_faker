@@ -1,0 +1,266 @@
+/// The columns `--fields` can make, and how each one gets its value.
+namespace blood_faker.cli
+
+/// One value in a row.
+pub enum Cell { Text(str), Uint(u64), Int(i64), Bool(bool) }
+
+/// A column that depends only on the dataset seed and the record number, so another table can
+/// rebuild it. Those from one person agree with each other, as do those from one address or company.
+@derive(Copy, Eq)
+pub enum Part {
+    Id, Uuid, FirstName, LastName, FullName, Username, Email, Phone, Street, City, State, Postcode,
+    Country, CountryCode, Company, Industry, Domain, Tagline,
+}
+
+priv const PARTS: [(str, Part); 18] = [
+    ("id", .Id), ("uuid", .Uuid), ("first_name", .FirstName), ("last_name", .LastName),
+    ("full_name", .FullName), ("username", .Username), ("email", .Email), ("phone", .Phone),
+    ("street", .Street), ("city", .City), ("state", .State), ("postcode", .Postcode),
+    ("country", .Country), ("country_code", .CountryCode), ("company", .Company),
+    ("industry", .Industry), ("domain", .Domain), ("tagline", .Tagline),
+]
+
+/// Where a column's values come from. All but the first two have a random stream of their own.
+pub enum Source {
+    Own(Part),
+    /// A column of the named parent.
+    Of(str, Part),
+    /// Days in a range, or in `--from` to `--to` without one.
+    Date(Option<(std.time.Date, std.time.Date)>),
+    /// Seconds in a range of days, or in `--from` to `--to` without one.
+    Timestamp(Option<(std.time.Date, std.time.Date)>),
+    Int(i64, i64),
+    /// True this many times in 100.
+    Bool(u64),
+    Pick(Vec<str>),
+    JobTitle, Word, Sentence, Url, Ipv4, Ipv6,
+}
+
+/// One column of `--fields`, written `name=type:options`.
+pub struct Field {
+    pub name: str,
+    /// The type's name, part of the key for the column's random stream.
+    kind: str,
+    pub source: Source,
+}
+
+/// `--parent name=seed:count`: the table made with `seed` that has records 0 to `count - 1`.
+pub struct Parent { pub name: str, pub seed: u64, pub count: u64 }
+
+/// Whether `name` works unchanged as a JSON key, a CSV header and a column in Postgres and SQLite.
+pub fn plain_name(name: str) -> bool {
+    if name.is_empty() || name.len() > 63 || std.text.is_ascii_digit(name.byte(0)) { return false }
+    for i in 0..name.len() {
+        let b = name.byte(i)
+        if !std.text.is_ascii_alnum(b) && b != '_' { return false }
+    }
+    true
+}
+
+priv fn part(name: str) -> Option<Part> {
+    for (key, p) in PARTS {
+        if key == name { return .Some(p) }
+    }
+    .None
+}
+
+/// The two sides of `lo..hi`.
+priv fn ends(text: str) -> Option<(str, str)> {
+    let sides = text.split("..")
+    if sides.len() == 2 { .Some((sides[0].clone(), sides[1].clone())) } else { .None }
+}
+
+priv fn day_range(text: str) -> Option<(std.time.Date, std.time.Date)> {
+    let .Some((lo, hi)) = ends(text) else { return .None }
+    try {
+        let range = (std.time.parse_date(lo)?, std.time.parse_date(hi)?)
+        if range.0 <= range.1 { .Some(range) } else { .None }
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+}
+
+priv fn int_range(text: str) -> Option<(i64, i64)> {
+    let .Some((lo, hi)) = ends(text) else { return .None }
+    try {
+        let range = (std.num.parse_i64(lo)?, std.num.parse_i64(hi)?)
+        if range.0 <= range.1 { .Some(range) } else { .None }
+    } catch {
+        std.Malformed { .. } => .None,
+        std.Overflow { .. } => .None,
+    }
+}
+
+/// Whether both days fit in a `std.time.Timestamp` from their first second to their last.
+pub fn fits_timestamp(range: (std.time.Date, std.time.Date)) -> bool {
+    // Text in this form sorts by date.
+    std.time.format_date(range.0) >= "1677-09-22" && std.time.format_date(range.1) <= "2262-04-10"
+}
+
+/// The source `kind` names. `options` is the text after its colon.
+priv fn source(kind: str, options: Option<str>) -> Source fails { cli.ValueError } {
+    let whole = if options is .Some(x) { "$kind:$x" } else { kind.clone() }
+    if options is .None {
+        if part(kind) is .Some(p) { return .Own(p) }
+        if kind.split(".").len() == 2 {
+            let sides = kind.split(".")
+            if part(sides[1]) is .Some(p) { return .Of(sides[0].clone(), p) }
+            fail cli.ValueError { text: whole, expected: "a parent's column such as customer.id or customer.email" }
+        }
+        match kind {
+            "date" => return .Date(.None),
+            "timestamp" => return .Timestamp(.None),
+            "bool" => return .Bool(50),
+            "job_title" => return .JobTitle,
+            "word" => return .Word,
+            "sentence" => return .Sentence,
+            "url" => return .Url,
+            "ipv4" => return .Ipv4,
+            "ipv6" => return .Ipv6,
+            _ => {}
+        }
+    }
+    let text = options ?? ""
+    match kind {
+        "date" => {
+            if day_range(text) is .Some(r) { return .Date(.Some(r)) }
+            fail cli.ValueError { text: whole, expected: "a range of days such as date:2024-01-01..2024-12-31" }
+        }
+        "timestamp" => {
+            if day_range(text) is .Some(r) {
+                if fits_timestamp(r) { return .Timestamp(.Some(r)) }
+            }
+            fail cli.ValueError { text: whole, expected: "a range of days such as timestamp:2024-01-01..2024-12-31, from 1677-09-22 to 2262-04-10" }
+        }
+        "int" => {
+            if int_range(text) is .Some((lo, hi)) { return .Int(lo, hi) }
+            fail cli.ValueError { text: whole, expected: "a range such as int:1..100" }
+        }
+        "bool" => {
+            let percent = std.num.parse_u64(text) catch { std.Malformed { .. } => 101, std.Overflow { .. } => 101 }
+            if percent <= 100 { return .Bool(percent) }
+            fail cli.ValueError { text: whole, expected: "a percentage such as bool:80" }
+        }
+        "pick" => {
+            let choices = text.split("/")
+            if !choices.contains("") { return .Pick(choices) }
+            fail cli.ValueError { text: whole, expected: "choices such as pick:new/paid/shipped" }
+        }
+        _ => fail cli.ValueError {
+            text: whole,
+            expected: "id, uuid, first_name, last_name, full_name, username, email, phone, street, city, state, postcode, country, country_code, company, industry, domain, tagline, job_title, word, sentence, url, ipv4, ipv6, date, timestamp, bool, int:LO..HI, pick:A/B or PARENT.COLUMN",
+        },
+    }
+}
+
+impl cli.Value for Field {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
+        let text = texts[texts.len() - 1].clone()
+        let named = std.text.splitn(text, "=", 2)
+        let spec = std.text.splitn(named[named.len() - 1], ":", 2)
+        let kind = spec[0].clone()
+        let name = if named.len() == 2 { named[0].clone() } else { kind.replace(".", "_") }
+        let source = source(kind, if spec.len() == 2 { .Some(spec[1].clone()) } else { .None })?
+        if !plain_name(name) {
+            fail cli.ValueError { text: name, expected: "a column name of ASCII letters, digits and _, at most 63 long" }
+        }
+        Field { name, kind, source }
+    }
+    fn choices() -> Vec<str> { [] }
+}
+
+impl cli.Value for Parent {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
+        let text = texts[texts.len() - 1].clone()
+        let named = std.text.splitn(text, "=", 2)
+        if named.len() == 2 && plain_name(named[0]) {
+            let numbers = named[1].split(":")
+            if numbers.len() == 2 {
+                let (seed, count): (u64, u64) = try {
+                    (std.num.parse_u64(numbers[0])?, std.num.parse_u64(numbers[1])?)
+                } catch {
+                    std.Malformed { .. } => (0, 0),
+                    std.Overflow { .. } => (0, 0),
+                }
+                if count > 0 { return Parent { name: named[0].clone(), seed, count } }
+            }
+        }
+        fail cli.ValueError { text, expected: "NAME=SEED:COUNT, such as customer=42:1000" }
+    }
+    fn choices() -> Vec<str> { [] }
+}
+
+/// Column `p` of record `index` in dataset `seed`. The person is the one the person kind prints.
+// ponytail: draws the whole person or address again for each column. Nine columns make 500,000 rows a second;
+// share one draw per row if that is too slow.
+pub fn part_cell(seed: u64, index: u64, p: Part) -> Cell {
+    match p {
+        .Id => .Uint(index),
+        .Uuid => {
+            let t = blood_faker.column(seed, index, "uuid")
+            .Text(blood_faker.helpers.uuid(mut t))
+        }
+        .FirstName | .LastName | .FullName | .Username | .Email | .Phone => {
+            let t = blood_faker.row(seed, index)
+            let who = blood_faker.person.unique(mut t, index)
+            .Text(match p {
+                .FirstName => who.first_name.clone(),
+                .LastName => who.last_name.clone(),
+                .FullName => "${who.first_name} ${who.last_name}",
+                .Username => blood_faker.internet.unique_username(who.first_name, who.last_name, index),
+                .Email => who.email.clone(),
+                _ => who.phone.clone(),
+            })
+        }
+        .Street | .City | .State | .Postcode | .Country | .CountryCode => {
+            let t = blood_faker.column(seed, index, "address")
+            let a = t.draw<blood_faker.address.Address>()
+            .Text(match p {
+                .Street => a.street.clone(),
+                .City => a.city.clone(),
+                .State => a.state.clone(),
+                .Postcode => a.postcode.clone(),
+                .Country => a.country.name.clone(),
+                _ => a.country.code.clone(),
+            })
+        }
+        .Company | .Industry | .Domain | .Tagline => {
+            let t = blood_faker.column(seed, index, "company")
+            let c = t.draw<blood_faker.company.Company>()
+            .Text(match p {
+                .Company => c.name.clone(),
+                .Industry => c.industry.clone(),
+                .Domain => c.domain.clone(),
+                _ => c.tagline.clone(),
+            })
+        }
+    }
+}
+
+/// The value of `f` in record `index`. `range` is for dates without their own.
+pub fn cell(f: Field, parents: [Parent], seed: u64, index: u64, range: (std.time.Date, std.time.Date)) -> Cell {
+    // The key is part of what a seed means: changing it changes users' data.
+    let t = blood_faker.column(seed, index, "${f.kind}:${f.name}")
+    match f.source {
+        .Own(p) => part_cell(seed, index, p),
+        .Of(name, p) => {
+            // parse() refuses a name that isn't here.
+            let i: u64 = 0
+            while parents[i].name != name { i += 1 }
+            part_cell(parents[i].seed, blood_faker.parent(seed, index, name, parents[i].count), p)
+        }
+        .Date(own) => .Text(day(mut t, own ?? range)),
+        .Timestamp(own) => .Text(moment(mut t, own ?? range)),
+        .Int(lo, hi) => .Int(blood_faker.number.int(mut t, lo, hi)),
+        .Bool(percent) => .Bool(blood_faker.helpers.chance(mut t, percent)),
+        .Pick(choices) => .Text(blood_faker.helpers.one_of(mut t, choices)),
+        .JobTitle => .Text(blood_faker.company.job_title(mut t)),
+        .Word => .Text(blood_faker.lorem.word(mut t)),
+        .Sentence => .Text(blood_faker.lorem.sentence(mut t)),
+        .Url => .Text(blood_faker.internet.url(mut t)),
+        .Ipv4 => .Text(blood_faker.internet.ipv4(mut t)),
+        .Ipv6 => .Text(blood_faker.internet.ipv6(mut t)),
+    }
+}

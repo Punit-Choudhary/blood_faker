@@ -1,5 +1,9 @@
 namespace blood_faker.cli
 
+priv const KINDS: [str; 11] = [
+    "person", "address", "company", "money", "lorem", "date", "timestamp", "uuid", "email", "url", "ipv4",
+]
+
 test "options have defaults and reject unknown kinds" {
     let o = cli.parse<Options>(["person"])?
     assert o.seed == 0 && o.count == 1 && o.start == 0
@@ -20,7 +24,7 @@ test "--start continues the same dataset" {
 }
 
 test "every kind prints one line of JSON" {
-    for kind in ["person", "address", "company", "money", "lorem", "date"] {
+    for kind in KINDS {
         let text = line(cli.parse<Options>([kind.clone()])?, 0)
         assert !text.contains("\n")
         assert std.json.format_pretty(text)?.len() > 0
@@ -51,7 +55,7 @@ priv fn leaves(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
 }
 
 test "csv has a header and the same values as jsonl for every kind" {
-    for kind in ["person", "address", "company", "money", "lorem", "date"] {
+    for kind in KINDS {
         let o = cli.parse<Options>(["-s", "9", "-f", "csv", kind.clone()])?
         for i in 0..20 {
             let json = std.bytes.of_str(line(o, i))
@@ -76,6 +80,11 @@ test "csv headers name every column" {
         ("money", "minor,currency_code,currency_decimals"),
         ("lorem", "text"),
         ("date", "date"),
+        ("timestamp", "timestamp"),
+        ("uuid", "uuid"),
+        ("email", "email"),
+        ("url", "url"),
+        ("ipv4", "ipv4"),
     ]
     for (kind, want) in cases {
         assert csv_header(cli.parse<Options>(["-f", "csv", kind.clone()])?) == want
@@ -103,18 +112,23 @@ test "date prints every day from --from to --to and no other" {
 
 test "golden: the default dates are 2020 to 2024" {
     let o = parse(["-s", "42", "date"])?
-    assert std.time.format_date(o.from.date) == "2020-01-01"
-    assert std.time.format_date(o.to.date) == "2024-12-31"
+    let (lo, hi) = days(o)
+    assert std.time.format_date(lo) == "2020-01-01"
+    assert std.time.format_date(hi) == "2024-12-31"
     assert line(o, 0) == "\"2021-08-13\""
 }
 
-test "bad and reversed dates are usage errors" {
+test "dates that are bad, reversed or not for this kind are usage errors" {
     let cases: Vec<(Vec<str>, str)> = [
         (["--from", "2023-02-29", "date"], "2023-02-29"),
         (["--to", "2024-1-1", "date"], "2024-1-1"),
         (["--from", "2024-01-02", "--to", "2024-01-01", "date"], "--from 2024-01-02 is after --to 2024-01-01"),
         (["--from", "2025-01-01", "date"], "--from 2025-01-01 is after --to 2024-12-31"),
         (["--to", "2019-12-31", "date"], "--from 2020-01-01 is after --to 2019-12-31"),
+        (["--from", "2020-01-01", "person"], "only work with date and timestamp"),
+        (["--to", "2024-12-31", "-f", "csv", "uuid"], "only work with date and timestamp"),
+        (["--from", "1677-09-21", "timestamp"], "from 1677-09-22 to 2262-04-10"),
+        (["--to", "2262-04-11", "timestamp"], "from 1677-09-22 to 2262-04-10"),
     ]
     for (args, want) in cases {
         let code: u8 = 0
@@ -128,4 +142,42 @@ test "bad and reversed dates are usage errors" {
         assert code == 2
         assert message.contains(want)
     }
+}
+
+test "timestamp stays inside its days, up to the widest range" {
+    let one = parse(["--from", "2024-02-29", "--to", "2024-02-29", "timestamp"])?
+    let late = false
+    for i in 0..200 {
+        let text = csv_line(one, i)
+        assert text.starts_with("2024-02-29T") && text.ends_with("Z")
+        if text.starts_with("2024-02-29T23") { late = true }
+    }
+    assert late
+    let wide = parse(["--from", "1677-09-22", "--to", "2262-04-10", "timestamp"])?
+    let before_1970 = false
+    for i in 0..200 {
+        let at = std.time.parse_rfc3339(csv_line(wide, i))?
+        if at.ns < 0 { before_1970 = true }
+    }
+    assert before_1970
+    let last = std.time.parse_date("2024-02-29")?
+    let ends = std.Tape.replaying([86_399])
+    assert moment(mut ends, (last, last)) == "2024-02-29T23:59:59Z"
+}
+
+test "golden: the first timestamp, uuid, email, url and ipv4 of seed 42" {
+    let cases: Vec<(str, str)> = [
+        ("timestamp", "2022-09-27T12:01:08Z"),
+        ("uuid", "57e1faba-6510-4204-b4ab-d143feb24055"),
+        ("email", "bogdan.joshi.0@example.net"),
+        ("url", "https://umber-velvet.example/sed/sed"),
+        ("ipv4", "203.0.113.62"),
+    ]
+    for (kind, want) in cases { assert line(parse(["-s", "42", kind.clone()])?, 0) == "\"$want\"" }
+}
+
+test "the email kind gives the person kind's addresses" {
+    let people = parse(["-s", "42", "person"])?
+    let emails = parse(["-s", "42", "email"])?
+    for i in 0..50 { assert line(people, i).contains("\"email\":${line(emails, i)},") }
 }

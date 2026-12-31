@@ -5,12 +5,12 @@ description: Generate deterministic fake test data (people, emails, addresses, c
 
 # blood_faker
 
-Package `blood_faker` 0.2.1, tested with Blood 0.0.28. For exact signatures, run `blood map --sig 'blood_faker.*'`; don't guess names.
+Package `blood_faker` 0.3.0, tested with Blood 0.0.28. For exact signatures, run `blood map --sig 'blood_faker.*'`; don't guess names.
 
-Install from a Git URL that has a `v0.2.1` tag. Add `--name blood_faker` if the repository isn't called `blood_faker`:
+Install from a Git URL that has a `v0.3.0` tag. Add `--name blood_faker` if the repository isn't called `blood_faker`:
 
 ```sh
-blood pkg add <git-url> --tag v0.2.1
+blood pkg add <git-url> --tag v0.3.0
 ```
 
 ## Rules
@@ -24,6 +24,9 @@ blood pkg add <git-url> --tag v0.2.1
 6. **Unique emails:** `blood_faker.person.unique(mut t, i)` or `blood_faker.internet.unique_email(mut t, first, last, i)`, with the record index.
 7. **Dates:** `blood_faker.date.between`, `timestamp` and `birthday` take the range from you and return `std.time` types. There is no "today".
 8. **Your own values:** build them from `blood_faker.helpers`: `one_of`, `weighted`, `chance`, `shuffle`, `list`, `pattern`, `slugify`, `uuid`.
+
+9. **Tables:** give each column its own stream with `blood_faker.column(seed, i, "price")`, so adding one leaves the others alone. For a foreign key, `blood_faker.parent(seed, i, "customer", count)` picks the parent's record number; rebuild that record from the parent's own seed.
+10. **SQL, CSV or JSON files:** use the `faker` command in the repository's `cli` package. Its `--fields` and `--parent` options are in the README.
 
 ```rust
 let t = blood_faker.row(42, 0)

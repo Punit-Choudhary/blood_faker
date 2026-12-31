@@ -26,7 +26,7 @@ test "golden: seed 42 always makes these values" {
 test "golden: row 7 of dataset 42" {
     let t = blood_faker.row(42, 7)
     let who = t.draw<blood_faker.person.Person>()
-    assert std.json.encode(who) == r#"{"first_name":"Natalia","last_name":"Brennan","email":"nbrennan55@example.com","phone":"+1-415-555-0118"}"#
+    assert std.json.encode(who) == r#"{"first_name":"Natalia","last_name":"Brennan","email":"nbrennan55@example.com","phone":"+1-319-555-0118"}"#
 }
 
 test "golden: an address and a unique person" {
@@ -167,4 +167,32 @@ test "ten thousand unique people have ten thousand emails" {
     }
     assert seen.len() == 10_000
     assert blood_faker.internet.unique_username("", "李", 0) == "user.user.0"
+}
+
+test "phone numbers cover 100 area codes, all in the range kept for fiction" {
+    let t = blood_faker.seeded(5)
+    let areas: Set<str> = []
+    for _ in 0..4000 {
+        let phone = blood_faker.person.phone(mut t)
+        assert phone.starts_with("+1-") && phone[6..13] == "-555-01"
+        areas.insert(phone[3..6].clone())
+    }
+    assert areas.len() == 100
+}
+
+test "golden: column streams and parents" {
+    let t = blood_faker.column(42, 7, "price")
+    assert blood_faker.number.uint(mut t, 0, 1_000_000) == 601525
+    assert blood_faker.parent(42, 7, "customer", 1000) == 703
+    assert blood_faker.parent(42, 7, "customer", 1) == 0
+}
+
+test "columns that share a record are independent of each other" {
+    let pairs: Set<str> = []
+    for i in 0..5000 {
+        let a = blood_faker.column(1, i, "a")
+        let b = blood_faker.column(1, i, "b")
+        pairs.insert("${blood_faker.person.first_name(mut a)} ${blood_faker.person.last_name(mut b)}")
+    }
+    assert pairs.len() > 4500
 }

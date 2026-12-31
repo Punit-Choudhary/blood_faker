@@ -10,3 +10,16 @@ pub fn seeded(seed: u64) -> std.Tape { std.tape.fresh(seed) }
 pub fn row(seed: u64, index: u64) -> std.Tape {
     std.tape.fresh(std.rand.splitmix_word(seed, index))
 }
+
+/// A stream for one column of record `index`, apart from [[blood_faker.row]] and from every other
+/// `key`. Give each column its own key, and adding or removing one leaves the others as they were.
+pub fn column(seed: u64, index: u64, key: str) -> std.Tape {
+    row(std.hash.xxh64(key, seed), index)
+}
+
+/// The record that record `index` of dataset `seed` belongs to, from 0 to `count - 1`, in the parent
+/// table `name`. Rebuild it with [[blood_faker.row]] and the parent's own seed; nothing is stored.
+pub fn parent(seed: u64, index: u64, name: str, count: u64) -> u64 requires count > 0 {
+    let t = column(seed, index, "parent:$name")
+    t.uint_span(0, count - 1)
+}
