@@ -136,7 +136,7 @@ $ blood run blood_faker.cli.main -- --seed 42 --count 2 person
 {"first_name":"Juan","last_name":"Ahmadi","email":"juan.ahmadi.1@example.net","phone":"+1-415-555-0120"}
 ```
 
-Kinds are `person`, `address`, `company`, `money` and `lorem`. `--start N` begins at record N, and each `person` has a unique email. To build a binary, run `blood build blood_faker.cli.main -o faker`.
+Kinds are `person`, `address`, `company`, `money`, `lorem` and `date`. `--start N` begins at record N, and each `person` has a unique email. `date` prints days from `--from` to `--to`, both included. They default to `2020-01-01` and `2024-12-31`, and other kinds don't use them. To build a binary, run `blood build blood_faker.cli.main -o faker`.
 
 CSV lines end in `\n`, and values are plain text. A spreadsheet may read a phone number as a formula or drop the first zero of a postcode, so import those columns as text.
 

@@ -3,11 +3,26 @@ namespace blood_faker.cli
 
 /// What each line holds.
 @derive(cli.Value, Copy)
-pub enum Kind { Person, Address, Company, Money, Lorem }
+pub enum Kind { Person, Address, Company, Money, Lorem, Date }
 
 /// How records are printed.
 @derive(cli.Value, Copy)
 pub enum Format { Jsonl, Csv }
+
+/// A date given as an option, written `YYYY-MM-DD`.
+@derive(Copy)
+pub struct Day { date: std.time.Date }
+
+impl cli.Value for Day {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
+        let text = texts[texts.len() - 1].clone()
+        try { Day { date: std.time.parse_date(text)? } } catch {
+            std.Malformed { .. } => fail cli.ValueError { text: text.clone(), expected: "a date as YYYY-MM-DD" },
+        }
+    }
+    fn choices() -> Vec<str> { [] }
+}
 
 /// Print synthetic records as JSON Lines or CSV. The same options always print the same lines.
 @derive(cli.Command, Copy)
@@ -21,8 +36,27 @@ pub struct Options {
     start: u64,
     @cli.Command(short: "f", help: "jsonl, or csv with a header line", default: "jsonl")
     format: Format,
-    @cli.Command(positional: true, help: "person, address, company, money or lorem")
+    @cli.Command(value_name: "DATE", help: "First day the date kind can print", default: "2020-01-01")
+    from: Day,
+    @cli.Command(value_name: "DATE", help: "Last day the date kind can print", default: "2024-12-31")
+    to: Day,
+    @cli.Command(positional: true, help: "person, address, company, money, lorem or date")
     kind: Kind,
+}
+
+/// The options in `args`. A `--from` after `--to` is a usage error, whatever the kind.
+pub fn parse(args: Vec<str>) -> Options fails { cli.Usage } {
+    let o = cli.parse<Options>(args)?
+    if o.from.date > o.to.date {
+        let from = std.time.format_date(o.from.date)
+        fail cli.refuse("error: --from $from is after --to ${std.time.format_date(o.to.date)}")
+    }
+    o
+}
+
+/// A day from `o.from` to `o.to`, as text.
+priv fn day(mut t: std.Tape, o: Options) -> str {
+    std.time.format_date(blood_faker.date.between(mut t, o.from.date, o.to.date))
 }
 
 /// Record `index` of the dataset, as one line of JSON.
@@ -34,6 +68,7 @@ pub fn line(o: Options, index: u64) -> str {
         .Company => std.json.encode(t.draw<blood_faker.company.Company>()),
         .Money => std.json.encode(t.draw<blood_faker.finance.Money>()),
         .Lorem => std.json.encode(blood_faker.lorem.sentence(mut t)),
+        .Date => std.json.encode(day(mut t, o)),
     }
 }
 
@@ -61,6 +96,7 @@ priv fn columns(o: Options, index: u64) -> Vec<(str, str)> {
             [("minor", "$minor"), ("currency_code", currency.code), ("currency_decimals", "${currency.decimals}")]
         }
         .Lorem => [("text", blood_faker.lorem.sentence(mut t))],
+        .Date => [("date", day(mut t, o))],
     }
 }
 
@@ -100,7 +136,7 @@ pub fn run(o: Options) needs { std.sys.Stdio } fails { std.sys.IoError } {
 /// Exit status: 0 on success, 1 when output fails, 2 for a usage error.
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
     try {
-        run(cli.parse<Options>(std.os.args())?)?
+        run(parse(std.os.args())?)?
         0
     } catch {
         std.sys.IoError { .. } => 1,

@@ -19,7 +19,7 @@ blood run examples.main > /dev/null
 
 echo "== the built command matches the development run"
 blood build blood_faker.cli.main -o "$tmp/faker"
-for kind in person address company money lorem; do
+for kind in person address company money lorem date; do
     "$tmp/faker" -s 9 -n 200 "$kind" > "$tmp/built"
     blood run blood_faker.cli.main -- -s 9 -n 200 "$kind" > "$tmp/dev"
     [ "$(wc -l < "$tmp/built")" -eq 200 ]
@@ -29,6 +29,11 @@ for kind in person address company money lorem; do
     [ "$(wc -l < "$tmp/built")" -eq 201 ]
     cmp "$tmp/built" "$tmp/dev"
 done
+status=0
+"$tmp/faker" -f csv --from 2024-01-02 --to 2024-01-01 date > "$tmp/built" 2> "$tmp/err" || status=$?
+[ "$status" -eq 2 ]
+[ ! -s "$tmp/built" ]
+grep -q 'from 2024-01-02 is after --to 2024-01-01' "$tmp/err"
 
 echo "== install into a separate project"
 mkdir "$tmp/blood_faker"

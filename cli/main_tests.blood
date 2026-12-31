@@ -20,7 +20,7 @@ test "--start continues the same dataset" {
 }
 
 test "every kind prints one line of JSON" {
-    for kind in ["person", "address", "company", "money", "lorem"] {
+    for kind in ["person", "address", "company", "money", "lorem", "date"] {
         let text = line(cli.parse<Options>([kind.clone()])?, 0)
         assert !text.contains("\n")
         assert std.json.format_pretty(text)?.len() > 0
@@ -51,7 +51,7 @@ priv fn leaves(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
 }
 
 test "csv has a header and the same values as jsonl for every kind" {
-    for kind in ["person", "address", "company", "money", "lorem"] {
+    for kind in ["person", "address", "company", "money", "lorem", "date"] {
         let o = cli.parse<Options>(["-s", "9", "-f", "csv", kind.clone()])?
         for i in 0..20 {
             let json = std.bytes.of_str(line(o, i))
@@ -75,6 +75,7 @@ test "csv headers name every column" {
         ("company", "name,industry,domain,tagline"),
         ("money", "minor,currency_code,currency_decimals"),
         ("lorem", "text"),
+        ("date", "date"),
     ]
     for (kind, want) in cases {
         assert csv_header(cli.parse<Options>(["-f", "csv", kind.clone()])?) == want
@@ -87,4 +88,44 @@ test "csv quotes only the fields that need it" {
     assert quoted("say \"hi\"") == "\"say \"\"hi\"\"\""
     assert quoted("a\rb") == "\"a\rb\""
     assert quoted("two\nlines") == "\"two\nlines\""
+}
+
+test "date prints every day from --from to --to and no other" {
+    let o = parse(["--from", "2024-02-28", "--to", "2024-03-01", "date"])?
+    let seen: Set<str> = []
+    for i in 0..200 { seen.insert(line(o, i)) }
+    assert seen.len() == 3
+    for day in ["\"2024-02-28\"", "\"2024-02-29\"", "\"2024-03-01\""] { assert seen.contains(day) }
+    let one = parse(["--from", "2024-02-29", "--to", "2024-02-29", "date"])?
+    assert line(one, 7) == "\"2024-02-29\""
+    assert csv_line(one, 7) == "2024-02-29"
+}
+
+test "golden: the default dates are 2020 to 2024" {
+    let o = parse(["-s", "42", "date"])?
+    assert std.time.format_date(o.from.date) == "2020-01-01"
+    assert std.time.format_date(o.to.date) == "2024-12-31"
+    assert line(o, 0) == "\"2021-08-13\""
+}
+
+test "bad and reversed dates are usage errors" {
+    let cases: Vec<(Vec<str>, str)> = [
+        (["--from", "2023-02-29", "date"], "2023-02-29"),
+        (["--to", "2024-1-1", "date"], "2024-1-1"),
+        (["--from", "2024-01-02", "--to", "2024-01-01", "date"], "--from 2024-01-02 is after --to 2024-01-01"),
+        (["--from", "2025-01-01", "date"], "--from 2025-01-01 is after --to 2024-12-31"),
+        (["--to", "2019-12-31", "date"], "--from 2020-01-01 is after --to 2019-12-31"),
+    ]
+    for (args, want) in cases {
+        let code: u8 = 0
+        let message = ""
+        try { let _ = parse(args.clone())? } catch {
+            u => {
+                code = u.code
+                message = cli.show(u)
+            }
+        }
+        assert code == 2
+        assert message.contains(want)
+    }
 }
