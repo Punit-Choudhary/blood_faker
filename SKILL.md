@@ -5,7 +5,7 @@ description: Generate deterministic fake test data (people, emails, addresses, c
 
 # blood_faker
 
-Package `blood_faker` 0.2.1, tested with Blood 0.0.26. For exact signatures, run `blood map --sig 'blood_faker.*'`; don't guess names.
+Package `blood_faker` 0.2.1, tested with Blood 0.0.28. For exact signatures, run `blood map --sig 'blood_faker.*'`; don't guess names.
 
 Install from a Git URL that has a `v0.2.1` tag. Add `--name blood_faker` if the repository isn't called `blood_faker`:
 
@@ -39,7 +39,7 @@ let tags = blood_faker.helpers.list(mut t, 1, 3) { mut t => blood_faker.lorem.wo
 - `money(lo, hi)` counts minor units (cents). Print with `m.text()`.
 - `lo > hi`, an empty `one_of` list and all-zero weights trap.
 - Tests that take a `std.Tape` run in Blood's VM by default. `--engine native` runs their seeds too, but doesn't shrink failures and refuses `--fuzz`.
-- `t.show(...)` notes aren't printed by `blood test` in 0.0.26. Use `assert got == want`: a failure prints both values for `str`, numbers and `bool`, but neither for structs such as `Person`. For those, compare a field or `std.text.show(...)` of each side.
+- `t.show(...)` notes aren't printed by `blood test` in 0.0.28. Use `assert got == want`: a failure prints both values for `str`, numbers and `bool`, but neither for structs such as `Person`. For those, compare a field or `std.text.show(...)` of each side.
 - Never use these values as secrets.
 
 ## Working on this repository
