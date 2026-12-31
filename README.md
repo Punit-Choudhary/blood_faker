@@ -161,7 +161,7 @@ blood build blood_faker.cli.main -o faker
   --fields id,customer_id=customer.id,customer_email=customer.email,qty=int:1..5,status=pick:paid/shipped
 ```
 
-Each order has the ID and email of one real row in `users`. Create the tables first, then pipe the output to `psql` or `sqlite3`.
+Each order has the ID and email of one real row in `users`. Create the tables first, then pipe the output to `psql -v ON_ERROR_STOP=1` or `sqlite3 -bail`, which stop at the first error and so add all rows or none.
 
 A field is `type`, `name=type` or `name=type:options`:
 
@@ -175,11 +175,11 @@ A field is `type`, `name=type` or `name=type:options`:
 | `date` `timestamp` | In `--from` to `--to`, or in their own range: `date:2024-01-01..2024-12-31` |
 | `int:1..100` | A whole number, both ends included |
 | `bool` `bool:80` | True half the time, or 80% of the time |
-| `pick:new/paid/shipped` | One of your choices |
+| `pick:new/paid/shipped` | One of your choices. They can't contain `/`, `,` or `\` |
 | `job_title` `word` `sentence` `url` `ipv4` `ipv6` | Text |
 
-- Adding, removing or moving a field doesn't change the others. Renaming a date, `int`, `bool`, `pick` or text field changes its values.
-- `--parent NAME=SEED:COUNT` describes a table made with that seed, from record 0, with at least that many rows. `NAME.TYPE` takes any type in the first five rows of the table above.
+- Adding, removing or moving a field doesn't change the others. Renaming a date, `int`, `bool`, `pick` or text field changes its values, and renaming a parent changes which rows are picked.
+- `--parent NAME=SEED:COUNT` describes a table made with that seed, from record 0, with at least that many rows. `NAME.TYPE` takes any type in the first five rows of the table above. Make the parent table with `--fields`: the `address` and `company` kinds print other values than the fields do.
 - Give each table its own seed. With the same seed, record 5 of both tables is the same person.
 - SQL output is one transaction with 500 rows per `INSERT`. Names are quoted, so Postgres keeps their case.
 

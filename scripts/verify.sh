@@ -53,6 +53,8 @@ fi
 # Set PSQL to a command that reaches an empty Postgres database to try it there too.
 if [ -n "${PSQL:-}" ]; then
     [ "$($PSQL -qtAX -v ON_ERROR_STOP=1 < "$tmp/tables.sql")" = 5000 ]
+else
+    echo "skipped: PSQL isn't set"
 fi
 
 echo "== install into a separate project"

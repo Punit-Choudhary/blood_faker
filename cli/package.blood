@@ -1,4 +1,4 @@
-/// The `faker` command: synthetic records as JSON Lines or CSV.
+/// The `faker` command: synthetic records as JSON Lines, CSV or SQL.
 Package {
     name: "blood_faker.cli"
     version: "0.3.0"

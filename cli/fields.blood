@@ -143,8 +143,8 @@ priv fn source(kind: str, options: Option<str>) -> Source fails { cli.ValueError
         }
         "pick" => {
             let choices = text.split("/")
-            if !choices.contains("") { return .Pick(choices) }
-            fail cli.ValueError { text: whole, expected: "choices such as pick:new/paid/shipped" }
+            if !choices.contains("") && !text.contains("\\") { return .Pick(choices) }
+            fail cli.ValueError { text: whole, expected: "choices such as pick:new/paid/shipped, without a backslash" }
         }
         _ => fail cli.ValueError {
             text: whole,
@@ -157,7 +157,8 @@ impl cli.Value for Field {
     fn kind() -> cli.Kind { .One }
     fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
         let text = texts[texts.len() - 1].clone()
-        let named = std.text.splitn(text, "=", 2)
+        // An `=` after the first colon belongs to the options.
+        let named = std.text.splitn(text, "=", if text.split(":")[0].contains("=") { 2 } else { 1 })
         let spec = std.text.splitn(named[named.len() - 1], ":", 2)
         let kind = spec[0].clone()
         let name = if named.len() == 2 { named[0].clone() } else { kind.replace(".", "_") }

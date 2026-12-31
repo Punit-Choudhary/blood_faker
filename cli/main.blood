@@ -63,6 +63,7 @@ pub fn parse(args: Vec<str>) -> Options fails { cli.Usage } {
     if o.kind.is_some() == (o.fields.len() > 0) { fail cli.refuse("error: give either a kind or --fields") }
     check_fields(o)?
     check_days(o)?
+    check_records(o)?
     check_sql(o)?
     o
 }
@@ -106,6 +107,21 @@ priv fn check_days(o: Options) fails { cli.Usage } {
     }
 }
 
+/// The largest record number that fits in the output.
+priv fn last_record(o: Options) -> u64 {
+    if o.format is .Sql { std.i64.MAX.to_u64() } else { std.u64.MAX }
+}
+
+priv fn check_records(o: Options) fails { cli.Usage } {
+    let max = last_record(o)
+    if o.count > 0 && (o.start > max || o.count - 1 > max - o.start) {
+        fail cli.refuse("error: --start and --count go past record $max, the last one")
+    }
+    for p in o.parent {
+        if p.count - 1 > max { fail cli.refuse("error: the parent ${p.name} goes past record $max, the last one") }
+    }
+}
+
 priv fn check_sql(o: Options) fails { cli.Usage } {
     if !(o.format is .Sql) {
         if o.table.is_some() { fail cli.refuse("error: --table needs --format sql") }
@@ -116,13 +132,13 @@ priv fn check_sql(o: Options) fails { cli.Usage } {
     if names.len() > 2 || !(names.all { n => plain_name(n) }) {
         fail cli.refuse("error: --format sql needs --table NAME or SCHEMA.NAME, in ASCII letters, digits and _")
     }
-    let max = std.i64.MAX.to_u64()
-    if o.start > max || o.count > max - o.start {
-        fail cli.refuse("error: --start and --count go past the largest SQL integer")
+    let year_zero = days(o).0.year < 1
+    for f in o.fields {
+        if f.source is .Date(.Some(r)) {
+            if r.0.year < 1 { year_zero = true }
+        }
     }
-    for p in o.parent {
-        if p.count > max { fail cli.refuse("error: the parent ${p.name} goes past the largest SQL integer") }
-    }
+    if year_zero { fail cli.refuse("error: Postgres has no year 0, so sql dates start at 0001-01-01") }
 }
 
 /// A day in `range`, as text.
@@ -186,9 +202,8 @@ priv fn columns(o: Options, index: u64) -> Vec<(str, Cell)> {
         .Lorem => [("text", .Text(blood_faker.lorem.sentence(mut t)))],
         .Date => [("date", .Text(day(mut t, days(o))))],
         .Timestamp => [("timestamp", .Text(moment(mut t, days(o))))],
-        .Uuid => [("uuid", .Text(blood_faker.helpers.uuid(mut t)))],
-        // The address the person kind gives this record, so it never repeats either.
-        .Email => [("email", .Text(blood_faker.person.unique(mut t, index).email.clone()))],
+        .Uuid => [("uuid", part_cell(o.seed, index, .Uuid))],
+        .Email => [("email", part_cell(o.seed, index, .Email))],
         .Url => [("url", .Text(blood_faker.internet.url(mut t)))],
         .Ipv4 => [("ipv4", .Text(blood_faker.internet.ipv4(mut t)))],
     }
@@ -247,7 +262,7 @@ pub fn sql_insert(o: Options) -> str {
 priv const BATCH: u64 = 500
 
 /// Writes `o.count` records to standard output: lines after a header for CSV, or one transaction for
-/// SQL, so a file that was cut short adds nothing. Record numbers wrap after the largest `u64`.
+/// SQL, so a file that was cut short adds nothing.
 pub fn run(o: Options) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let out = std.io.StdoutWriter.new()
     match o.format {
@@ -256,7 +271,7 @@ pub fn run(o: Options) needs { std.sys.Stdio } fails { std.sys.IoError } {
         .Sql => out.write_str("BEGIN;\n")?,
     }
     for i in 0..o.count {
-        let index = o.start.wrapping_add(i)
+        let index = o.start + i
         match o.format {
             .Jsonl => out.write_str(line(o, index))?,
             .Csv => out.write_str(csv_line(o, index))?,

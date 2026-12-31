@@ -168,7 +168,7 @@ test "timestamp stays inside its days, up to the widest range" {
 test "golden: the first timestamp, uuid, email, url and ipv4 of seed 42" {
     let cases: Vec<(str, str)> = [
         ("timestamp", "2022-09-27T12:01:08Z"),
-        ("uuid", "57e1faba-6510-4204-b4ab-d143feb24055"),
+        ("uuid", "d9e86738-77cd-4b99-8a52-911fd235b8ea"),
         ("email", "bogdan.joshi.0@example.net"),
         ("url", "https://umber-velvet.example/sed/sed"),
         ("ipv4", "203.0.113.62"),

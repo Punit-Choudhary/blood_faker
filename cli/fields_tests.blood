@@ -57,6 +57,52 @@ test "children point to real rows of the parent table and reach them all" {
     assert seen.len() == 20
 }
 
+test "each field finds its own parent" {
+    let o = parse(["-s", "7", "--parent", "a=1:9", "--parent", "b=2:1000", "--fields", "a.id,b.id,b.email"])?
+    let one = parse(["-s", "7", "--parent", "b=2:1000", "--fields", "b.id,b.email"])?
+    let high = false
+    for i in 0..50 {
+        let row = columns(o, i)
+        assert std.num.parse_u64(text(row[0].1))? < 9
+        if std.num.parse_u64(text(row[1].1))? >= 9 { high = true }
+        assert "${text(row[1].1)},${text(row[2].1)}" == csv_line(one, i)
+    }
+    assert high
+}
+
+test "the person, email and uuid kinds print the parents that fields rebuild" {
+    for (kind, fields) in [("person", "first_name,last_name,email,phone"), ("email", "email"), ("uuid", "uuid")] {
+        let table = parse(["-s", "42", kind.clone()])?
+        let own = parse(["-s", "42", "--fields", fields.clone()])?
+        for i in 0..20 { assert csv_line(table, i) == csv_line(own, i) }
+    }
+}
+
+test "bool is true as often as asked" {
+    let o = parse(["--fields", "a=bool,b=bool:80"])?
+    let half: u64 = 0
+    let most: u64 = 0
+    for i in 0..2000 {
+        let row = columns(o, i)
+        if text(row[0].1) == "true" { half += 1 }
+        if text(row[1].1) == "true" { most += 1 }
+    }
+    assert half > 900 && half < 1100
+    assert most > 1520 && most < 1680
+}
+
+test "pick keeps colons and equals signs in its choices" {
+    assert line(parse(["--fields", "pick:a=b:c..d"])?, 0) == r#"{"pick":"a=b:c..d"}"#
+    assert line(parse(["--fields", "v=pick:a=b:c..d"])?, 0) == r#"{"v":"a=b:c..d"}"#
+}
+
+test "the last record number works in every format" {
+    let sql = parse(["--start", "9223372036854775807", "-f", "sql", "--table", "t", "--fields", "id,a.id", "--parent", "a=1:9223372036854775808"])?
+    assert sql_row(sql, sql.start).starts_with("(9223372036854775807, ")
+    let json = parse(["--start", "18446744073709551615", "--fields", "id"])?
+    assert line(json, json.start) == r#"{"id":18446744073709551615}"#
+}
+
 test "json keeps numbers and booleans, and sql quotes text only" {
     let o = parse(["-f", "sql", "--table", "app.T", "--fields", "id,n=int:-3..-3,yes=bool:100,no=bool:0,s=pick:d'Or"])?
     assert line(o, 4) == r#"{"id":4,"n":-3,"yes":true,"no":false,"s":"d'Or"}"#
@@ -85,8 +131,10 @@ test "every kind works as sql" {
 }
 
 test "dates use their own range, or --from and --to" {
-    let o = parse(["--from", "2021-05-05", "--to", "2021-05-05", "--fields", "a=date,b=date:2022-06-06..2022-06-06,c=timestamp"])?
-    assert csv_line(o, 0).starts_with("2021-05-05,2022-06-06,2021-05-05T")
+    let o = parse(["--from", "2021-05-05", "--to", "2021-05-05", "--fields", "a=date,b=date:2022-06-06..2022-06-06,c=timestamp,d=timestamp:2023-07-07..2023-07-07"])?
+    let row = columns(o, 0)
+    assert text(row[0].1) == "2021-05-05" && text(row[1].1) == "2022-06-06"
+    assert text(row[2].1).starts_with("2021-05-05T") && text(row[3].1).starts_with("2023-07-07T")
 }
 
 test "the widest int range works" {
@@ -119,7 +167,16 @@ test "wrong fields, parents and tables are usage errors" {
         (["--fields", "id", "-f", "sql"], "needs --table"),
         (["--fields", "id", "-f", "sql", "--table", "a;b"], "needs --table"),
         (["--fields", "id", "--table", "t"], "--table needs --format sql"),
-        (["--fields", "id", "-f", "sql", "--table", "t", "-n", "2", "--start", "9223372036854775806"], "largest SQL integer"),
+        (["--fields", "id", "-f", "sql", "--table", "t", "-n", "2", "--start", "9223372036854775807"], "past record 9223372036854775807"),
+        (["--fields", "a.id", "--parent", "a=1:9223372036854775809", "-f", "sql", "--table", "t"], "the parent a goes past"),
+        (["--fields", "id", "-n", "2", "--start", "18446744073709551615"], "past record 18446744073709551615"),
+        (["--fields", "a=pick:x\\/y"], "without a backslash"),
+        (["--fields", "1a=id"], "expected a column name"),
+        (["--fields", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=id"], "at most 63 long"),
+        (["--fields", "timestamp", "--from", "1600-01-01"], "timestamp needs days"),
+        (["--fields", "id", "-f", "sql", "--table", "a.b.c"], "needs --table"),
+        (["--fields", "a=date:0000-01-01..2024-01-01", "-f", "sql", "--table", "t"], "no year 0"),
+        (["date", "--from", "0000-12-31", "-f", "sql", "--table", "t"], "no year 0"),
     ]
     for (args, want) in cases {
         let code: u8 = 0
